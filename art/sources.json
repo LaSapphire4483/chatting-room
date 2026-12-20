@@ -1,0 +1,149 @@
+{
+  "repository": "https://github.com/chen-006/meow-ai-arena",
+  "commit": "9ec935f4e0b0c40439e2c014278ff46d8bddddec",
+  "images": [
+    {
+      "id": "astra",
+      "name": "GPT Astra",
+      "path": "art/expressions/GPT_大_Astra/常态.png",
+      "sha": "f5fc2eb9adb8682ec10dc313a9e9d83f30404b62",
+      "crop": [
+        205,
+        119,
+        467
+      ]
+    },
+    {
+      "id": "opus",
+      "name": "Claude Opus",
+      "path": "art/v2/expressions/Opus/01_常态.png",
+      "sha": "b66446b3739271b1473aaf23a249164cbc036bd3",
+      "crop": [
+        92,
+        0,
+        781
+      ]
+    },
+    {
+      "id": "gemini",
+      "name": "Gemini",
+      "path": "art/v2/expressions/Gemini/01_常态.png",
+      "sha": "75a237d518242aac5691a5e3bcebd63c86d78db0",
+      "crop": [
+        162,
+        131,
+        708
+      ]
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "path": "art/v2/expressions/DeepSeek/01_常态.png",
+      "sha": "591646eb6ec9f58fbe499e1b92b23683ad0eb64c",
+      "crop": [
+        198,
+        147,
+        670
+      ]
+    },
+    {
+      "id": "qwen",
+      "name": "Qwen",
+      "path": "art/v2/expressions/Qwen/01_常态.png",
+      "sha": "0e31dd799a1f2683dfde9e388dbb87507ff40c93",
+      "crop": [
+        171,
+        10,
+        759
+      ]
+    },
+    {
+      "id": "glm",
+      "name": "GLM",
+      "path": "art/v2/expressions/GLM/01_常态.png",
+      "sha": "1fbc3079f97386d0b4b0f1db09e39c8ced258c9e",
+      "crop": [
+        188,
+        114,
+        700
+      ]
+    },
+    {
+      "id": "kimi",
+      "name": "Kimi",
+      "path": "art/v2/expressions/Kimi/01_常态.png",
+      "sha": "3d7deee87451c1577ce324e908de67885540969d",
+      "crop": [
+        169,
+        98,
+        772
+      ]
+    },
+    {
+      "id": "grok",
+      "name": "Grok",
+      "path": "art/v2/expressions/Grok/01_常态.png",
+      "sha": "b66b48e67668b29799d60dbbebfda95816d3ba81",
+      "crop": [
+        196,
+        170,
+        691
+      ]
+    },
+    {
+      "id": "mimo",
+      "name": "MiMo",
+      "path": "art/v2/expressions/MiMo/01_常态.png",
+      "sha": "9971fdd5278870449bc2e9e48fd43548ca9a9940",
+      "crop": [
+        122,
+        68,
+        781
+      ]
+    },
+    {
+      "id": "ernie",
+      "name": "文心 ERNIE",
+      "path": "art/v2/expressions/Ernie/01_常态.png",
+      "sha": "294c49ce53bbe235ab2f676dc2cb9fec7d28b646",
+      "crop": [
+        221,
+        118,
+        749
+      ]
+    },
+    {
+      "id": "fable",
+      "name": "Claude Fable",
+      "path": "art/v2/expressions/Fable/01_常态.png",
+      "sha": "df21c1228a9031a78717c2151c7ee34f49c6f310",
+      "crop": [
+        126,
+        0,
+        781
+      ]
+    },
+    {
+      "id": "sol",
+      "name": "GPT Sol",
+      "path": "art/expressions/GPT_小_Sol/常态.png",
+      "sha": "5f63c0d73fe08ff874ab0d5183c7836d771f64cd",
+      "crop": [
+        109,
+        179,
+        506
+      ]
+    },
+    {
+      "id": "hydrogen",
+      "name": "Gemini 4 Hydrogen",
+      "path": "art/v2/expressions/Gemini_小/01_常态.png",
+      "sha": "a2f4f7e5ff15926205816df956e513e26d10dcbe",
+      "crop": [
+        150,
+        94,
+        735
+      ]
+    }
+  ]
+}
