@@ -1,3 +1,11 @@
+import {
+  officePlayer,
+  officeScene,
+  officeTimeline,
+  meetings,
+  priorities,
+  signedCash,
+} from './office.js';
 import { OMITTED_IDEA } from './recaps.js';
 import { alphabet, callText, publicNames } from './rules.js';
 export const esc = (x) =>
@@ -34,7 +42,21 @@ export function bot(index = 0, p = '') {
  ${index >= 13 ? '<path d="M25 50h14" stroke-dasharray="3 2"/>' : ''}
  ${p ? `<circle cx="51" cy="51" r="11" fill="white"/><text x="51" y="56" text-anchor="middle" font-size="15" font-family="Arial" font-weight="900" fill="#211f40" stroke="none">${p}</text>` : ''}</svg>`;
 }
-export const avatar = (g, p) => bot(g.colors[alphabet.indexOf(p)], p);
+export const avatar = (g, p) =>
+  g.office ? portrait(officePlayer(g, p)) : bot(g.colors[alphabet.indexOf(p)], p);
+function officeBar(d) {
+  if (!d.office || d.stage) return '';
+  const polls = d.office.polls;
+  const { title, text, cash, options } = officeScene(polls);
+  return `<section class="agenda"><div><span>${options.length ? '议案 ' + String(polls.length + 1).padStart(2, '0') : '终局'}</span><strong>${title}</strong><b>资金 ${cash} 万</b></div>
+ <p>${text}</p>${options.length ? `<div class="proposals">${options.map(([label, amount]) => '<span><b>' + label + '</b> ' + amount + '</span>').join('')}</div><small>轮末公开票型 · 平票顺序 ${priorities(polls.length + 1).join(' → ')}</small>` : ''}</section>`;
+}
+function ballotHTML(t) {
+  const { round, winner, result, groups, delta, cash, impact } = t;
+  return `<section class="ballot"><strong>第 ${round} 轮开票 · ${result}</strong><b> ${signedCash(delta)}　余额 ${cash} 万</b>
+ <div class="proposals">${groups.map((a, i) => `<span class="${i + 1 === Number(winner) ? 'passed' : ''}">${meetings[round - 1][2][i]} · ${a.length} 票<b>${a.join(' ') || '—'}</b></span>`).join('')}</div>${impact}${t.clue ? '<div class="clue">' + t.clue + '</div>' : ''}</section>`;
+}
+
 export const logo = `<div class="logo"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#5941e8"/><path fill="white" d="M5 13Q13 9 20 14Q27 9 35 13L32 24Q27 32 20 25Q13 32 8 24Z"/><path d="M11 18l5 2m13-2-5 2" stroke="#39259a" stroke-width="3.5" stroke-linecap="round"/></svg>AI 假面聊天室</div>`;
 export const tag = (g) => (g.demo ? '<span class="tag coral">演示局</span>' : '');
 export const options = (arr, v) =>
@@ -84,15 +106,16 @@ export function recapHTML({ round, rows }, d, host = false) {
   return `<section class="recap" aria-label="第 ${round} 轮选手判断小结"><div class="recap-heading">${heading}</div>${list}</section>`;
 }
 export function exposedBar(d) {
-  if (!d.calls?.length || d.stage) return '';
+  if (!d.calls?.length || d.stage) return officeBar(d);
   const known = new Map(d.calls.map((c) => [c.shown, c]));
   return (
+    officeBar(d) +
     '<div class="exposed" aria-label="明牌选手">' +
     [...known.values()]
       .map(
         (c) =>
           '<span>' +
-          portrait(c.name) +
+          (d.office ? avatar(d, c.shown) : portrait(c.name)) +
           '<span><b>' +
           c.shown +
           ' · ' +
@@ -106,6 +129,7 @@ export function exposedBar(d) {
   );
 }
 export function chatHTML(d, host = false) {
+  const polls = new Map(officeTimeline(d.office?.polls || []).map((t) => [t.after, t]));
   const calls = d.calls || [];
   const warnings = new Map();
   for (const w of d.warnings || []) {
@@ -121,7 +145,23 @@ export function chatHTML(d, host = false) {
     .map((x, i) => {
       const sep = x.round !== last ? '<div class="sep">第 ' + x.round + ' 轮</div>' : '';
       last = x.round;
-      if (x.by === '主持人') return sep + '<div class="notice"><b>主持人</b> ' + esc(x.text) + '</div>';
+      if (x.by === '主持人')
+        return (
+          sep +
+          (i === 0 && d.office
+            ? '<div class="office-cast">' +
+              d.office.models
+                .map(
+                  (name, j) =>
+                    '<div>' + portrait(name) + '<b>' + alphabet[j] + ' · ' + esc(name) + '</b></div>',
+                )
+                .join('') +
+              '</div>'
+            : '') +
+          '<div class="notice"><b>主持人</b> ' +
+          esc(x.text) +
+          '</div>'
+        );
       const number = x.number ?? i + 1;
       while (calls[cursor]?.after < number) {
         const c = calls[cursor++];
@@ -131,13 +171,13 @@ export function chatHTML(d, host = false) {
         call = calls[cursor]?.after === number ? calls[cursor] : null;
       return (
         sep +
-        `<div class="msg">${known ? portrait(known.name) : avatar(d, x.by)}<div><strong>选手 ${x.by}${known ? ' · ' + esc(known.name) + (known.rank ? ' · 陪聊' : ' · 明牌') : ''}</strong> <small>#${String(number).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
+        `<div class="msg">${known && !d.office ? portrait(known.name) : avatar(d, x.by)}<div><strong>${d.office ? esc(officePlayer(d, x.by)) + ' · ' : '选手 '}${x.by}${known ? ' · ' + esc(known.name) + (known.rank ? ' · 陪聊' : ' · 明牌') : ''}</strong> <small>#${String(number).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
         (call
           ? '<div class="verdict ' +
             (call.hit ? 'hit' : 'missed') +
             '"><b>主动揭露</b> ' +
             esc(callText(call)) +
-            (d.version === 4
+            (d.version >= 4
               ? '<span class="call-score">' +
                 (call.hit ? '' : '扣 ' + -call.cost + ' 分 · ') +
                 call.shown +
@@ -148,6 +188,7 @@ export function chatHTML(d, host = false) {
             '</div>'
           : '') +
         (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '') +
+        (polls.has(number) ? ballotHTML(polls.get(number)) : '') +
         (warnings.has(number)
           ? '<div class="round-warning" role="status"><b>第 ' +
             x.round +
@@ -185,11 +226,11 @@ export function revealHTML(d) {
       '</section>'
     );
   if (d.rows)
-    return `<h2>最终排行榜</h2><div class="podium">${d.rows
+    return `${d.office ? officeBar({ ...d, stage: 0 }) : ''}<h2>最终排行榜</h2><div class="podium">${d.rows
       .filter((x) => x.rank <= 3)
       .map(
         (x) =>
-          `<div>${portrait(d.cards[alphabet.indexOf(x.p)])}<b>第 ${x.rank} 名 · ${x.p}</b>${modelLabel(d.cards[alphabet.indexOf(x.p)])}<strong>${x.total} 分</strong></div>`,
+          `<div>${d.office ? avatar(d, x.p) : portrait(d.cards[alphabet.indexOf(x.p)])}<b>第 ${x.rank} 名 · ${x.p}</b>${d.office ? esc(officePlayer(d, x.p)) + ' · ' + esc(d.cards[alphabet.indexOf(x.p)]) : modelLabel(d.cards[alphabet.indexOf(x.p)])}<strong>${x.total} 分</strong></div>`,
       )
       .join('')}</div>
  <div class="titles">${d.titles.map(([title, who]) => '<div><small>' + title + '</small><b>' + esc(who.join('、') || '空缺') + '</b></div>').join('')}</div>
@@ -197,7 +238,7 @@ export function revealHTML(d) {
    .map(
      (
        x,
-     ) => `<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b>${x.fixed ? ' · 出局定名次' : ''}</summary>
+     ) => `<details><summary>#${x.rank}　${d.office ? esc(officePlayer(d, x.p)) + ' · ' : '选手 '}${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}${d.office ? ' · ' + esc(d.motives[alphabet.indexOf(x.p)]) : ''}　<b>${x.total} 分</b>${x.fixed ? ' · 出局定名次' : ''}</summary>
  识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.reward ? ' + 揭露 ' + x.reward : ''}${x.penalty ? ' − 揭露扣分 ' + -x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
  <p>${d.cells
    .filter((c) => c.from === x.p)
@@ -228,7 +269,7 @@ export function revealHTML(d) {
   const known = publicNames(d.calls || []);
   const faces = ls.map((p, i) => d.cards[i] || known[p]);
   return `<h2>${d.cells ? '命中与锁定轮次' : d.stage === 1 ? '最终猜测矩阵' : '身份揭晓 · ' + d.cards.length + ' / ' + ls.length}</h2>
- <div class="cards">${ls.map((p, i) => `<div class="${faces[i] ? 'flipped' : ''}">${faces[i] ? portrait(faces[i]) : avatar(d, p)}<b>选手 ${p}</b>${faces[i] ? modelLabel(faces[i]) : '<span class="model-label">？</span>'}${d.points?.length ? '<b>' + d.points[i].total + ' 分</b>' : ''}</div>`).join('')}</div>
+ <div class="cards">${ls.map((p, i) => `<div class="${faces[i] ? 'flipped' : ''}">${faces[i] && !d.office ? portrait(faces[i]) : avatar(d, p)}<b>${d.office ? esc(officePlayer(d, p)) + ' · ' : '选手 '}${p}</b>${faces[i] ? (d.office ? esc(faces[i]) : modelLabel(faces[i])) : '<span class="model-label">？</span>'}${d.points?.length ? '<b>' + d.points.find((row) => row.p === p).total + ' 分</b>' : ''}</div>`).join('')}</div>
  <p>行是猜测者，列是被猜的选手。</p>
  <div class="table"><table><thead><tr><th>猜 ↓</th>${ls.map((x) => '<th>' + x + '</th>').join('')}</tr></thead><tbody>${ls
    .map(
@@ -270,7 +311,7 @@ export function paintScreen(d) {
       old.dataset.stage === String(d.stage),
     y = old?.scrollTop;
   $('app').innerHTML =
-    `<div class="screen"><header>${logo}<div class="grow">${tag(d)} ${esc(d.title)}</div><b>第 ${d.round} / ${d.rounds} 轮</b>${d.current ? '<b class="next">' + avatar(d, d.current) + ' 选手 ' + d.current + ' 发言中</b>' : ''}</header>
+    `<div class="screen${d.office ? ' office-screen' : ''}"><header>${logo}<div class="grow">${tag(d)} ${esc(d.title)}</div><b>第 ${d.round} / ${d.rounds} 轮</b>${d.current ? '<b class="next">' + avatar(d, d.current) + (d.office ? ' ' + esc(officePlayer(d, d.current)) + ' · ' : ' 选手 ') + d.current + ' 发言中</b>' : ''}</header>
  ${exposedBar(d)}<div id="feed" data-stage="${d.stage}" class="${d.stage ? 'reveal' : 'flow'}">${d.stage ? revealHTML(d) : chatHTML(d)}</div></div>`;
   $('feed').scrollTop = keep ? y : d.stage ? 0 : $('feed').scrollHeight;
 }

@@ -6,7 +6,18 @@ const art = Object.fromEntries(
 );
 const license = readFileSync('art/LICENSE', 'utf8');
 const inline = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
-const script = ['rules', 'state', 'protocol', 'public', 'recaps', 'portraits', 'views', 'storage', 'app']
+const script = [
+  'office',
+  'rules',
+  'state',
+  'protocol',
+  'public',
+  'recaps',
+  'portraits',
+  'views',
+  'storage',
+  'app',
+]
   .map((f) =>
     read(f + '.js')
       .replace(/^import [^;]+;/gm, '')

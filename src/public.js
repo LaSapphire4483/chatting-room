@@ -1,3 +1,5 @@
+import { jobNames, ambitions, officePolls, officePlayer } from './office.js';
+import { names } from './rules.js';
 import { roundRecaps, validateRecaps } from './recaps.js';
 import {
   check,
@@ -56,9 +58,18 @@ function publicChallenges(g, s) {
   return calls.length || warnings.length ? { version: 4, calls, warnings } : { version: 2 };
 }
 export function publicLog(g, s) {
+  const challenges = publicChallenges(g, s);
   return {
     kind: 'public',
-    ...publicChallenges(g, s),
+    ...challenges,
+    ...(g.office
+      ? {
+          version: 5,
+          calls: challenges.calls || [],
+          warnings: challenges.warnings || [],
+          office: { models: [...g.office.models], polls: officePolls(g) },
+        }
+      : {}),
     recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
@@ -73,11 +84,12 @@ export function readPublic(o) {
     'kind version title demo rounds colors messages' +
       (o.version >= 2 ? ' recaps' : '') +
       (o.version >= 3 ? ' calls' : '') +
-      (o.version === 4 ? ' warnings' : ''),
+      (o.version >= 4 ? ' warnings' : '') +
+      (o.version === 5 ? ' office' : ''),
   );
   check(
     o.kind === 'public' &&
-      [1, 2, 3, 4].includes(o.version) &&
+      [1, 2, 3, 4, 5].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -136,7 +148,29 @@ export function readPublic(o) {
       check(new Set(known.values()).size === known.size);
     }
   }
-  if (o.version === 4) validateChallenges(o, n);
+  if (o.version >= 4) validateChallenges(o, n);
+  if (o.version === 5) {
+    exact(o.office, 'models polls');
+    const { models, polls } = o.office,
+      ends = completedRounds(o.messages, n);
+    check(
+      n === 6 &&
+        o.rounds === 8 &&
+        Array.isArray(models) &&
+        names(models).length === 6 &&
+        o.calls.every((c) => jobNames.includes(c.name)),
+    );
+    check(Array.isArray(polls) && polls.length === ends.size);
+    polls.forEach((poll, i) => {
+      exact(poll, 'after votes');
+      check(poll.after === ends.get(i + 1) && Array.isArray(poll.votes) && poll.votes.length === n);
+      for (const m of o.messages.slice(ends.get(i) ?? 0, poll.after)) {
+        if (m.by === '主持人') continue;
+        const choice = poll.votes[alphabet.indexOf(m.by)];
+        check(m.absent ? choice === '' : ['1', '2', '3'].includes(choice));
+      }
+    });
+  }
   if (o.version >= 2) validateRecaps(o);
   return o;
 }
@@ -228,6 +262,7 @@ export function screenData(g, s, spotlight = null) {
     out.points = rows?.map(({ p, total }) => ({ p, total })) || [];
     if (g.stage === endStage(g)) {
       Object.assign(out, { rows, titles, result });
+      if (g.office) out.motives = g.office.goals.map((i) => ambitions[i][0]);
       if (spotlight && !g.hideRecaps) {
         const card = out.recaps.find((c) => c.round === spotlight.round);
         const item = card?.rows.find((x) => x.by === spotlight.by);
@@ -240,6 +275,7 @@ export function screenData(g, s, spotlight = null) {
             colors: [...g.colors],
             current: null,
             stage: 1,
+            ...(g.office ? { office: { models: [...g.office.models], polls: [] } } : {}),
             spotlight: { round: card.round, rows: [item] },
           };
       }
@@ -256,6 +292,7 @@ export function scoreCSV(g, s) {
           '排名',
           '选手',
           '型号',
+          ...(g.office ? ['职位', '秘密目的'] : []),
           '识别',
           '隐藏',
           '奖励',
@@ -266,7 +303,13 @@ export function scoreCSV(g, s) {
         ...rows.map((x) => [
           x.rank,
           x.p,
-          person(g, x.p).name,
+          ...(g.office
+            ? [
+                officePlayer(g, x.p),
+                person(g, x.p).name,
+                ambitions[g.office.goals[alphabet.indexOf(x.p)]][0],
+              ]
+            : [person(g, x.p).name]),
           x.detect,
           x.hide,
           x.bonus,

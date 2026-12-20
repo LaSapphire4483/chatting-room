@@ -134,7 +134,7 @@ export function validateRecaps(log) {
         .slice(ends[index - 1] ?? 0, card.after)
         .find((y) => y.by === x.by).absent;
       const withheld =
-        log.version === 4 &&
+        log.version >= 4 &&
         (log.warnings.some((w) => w.by === x.by && w.after === card.after) ||
           log.calls.some(
             (c) => !c.hit && c.by === x.by && log.messages[c.after - 1].round === card.round,

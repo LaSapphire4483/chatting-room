@@ -1,3 +1,4 @@
+import { officeRules, officeAwards, jobNames } from './office.js';
 export const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const opening = '欢迎各位来到聊天室，比赛正式开始，祝各位好运。';
 export const examples = ['GPT Astra', 'Claude Opus', 'Gemini', 'DeepSeek', 'Qwen', 'GLM'];
@@ -119,8 +120,9 @@ export function create(
   {
     slots,
     title,
+    company = false,
     duel = false,
-    rounds = duel ? 6 : 10,
+    rounds = company ? 8 : duel ? 6 : 10,
     extras = [],
     draw = false,
     demo = false,
@@ -144,6 +146,7 @@ export function create(
     duel ? '请指定两位选手，或选择随机抽取' : '标准群聊需要 3～26 人',
   );
   check(integer(rounds, 3, 30), '轮数应为 3～30 的整数');
+  if (company) check(!duel && active.length === 6 && rounds === 8, '公司局需要恰好 6 位选手，固定 8 轮');
   const options = names([...active.map((x) => x.name), ...(duel ? extras : [])]);
   check(!duel || integer(options.length, 6, 100), '双人候选池需要 6～100 个不同型号');
   const players = shuffle(active, rng).slice(0, duel ? 2 : 26),
@@ -154,10 +157,19 @@ export function create(
     pool.every((s, i) => s === options[i]) || pool.every((s, i) => s === players[i]?.name);
   for (let attempt = 0; clashes() && attempt < 24; attempt++) pool = shuffle(options, rng);
   while (clashes()) pool.push(pool.shift());
+  let office;
+  if (company) {
+    office = { models: players.map((x) => x.name), goals: shuffle([0, 1, 2, 3, 4, 5], rng) };
+    pool = [...jobNames];
+    shuffle(pool, rng).forEach((job, i) => {
+      players[i] = { ...players[i], name: job };
+    });
+  }
   orderSeed ??= rng(2 ** 32);
   return {
     version: 1,
     kind: 'host',
+    ...(office ? { office } : {}),
     ...(!duel ? { challenge: 2 } : {}),
     rules: 'v1',
     id: uid(),
@@ -270,6 +282,10 @@ export function callText(c) {
   );
 }
 export function rules(g) {
+  if (g.office || g.company) return officeRules + baseRules(g).replaceAll('型号', '职位');
+  return baseRules(g);
+}
+function baseRules(g) {
   if (g.duel)
     return '候选池含两位真身，其余为干扰。第 1 轮起可正式锁定对手。本轮双方都发言后才判定。单方锁定猜对则胜，猜错则负。双方锁定一对一错则正确者胜，同对或同错平局。都未锁定则继续，末轮自动定稿。';
   const m = g.players.length - 1;
@@ -333,6 +349,8 @@ export function settle(g, locks) {
     const reward = actions.reduce((v, c) => v + Math.max(c.cost, 0), 0);
     const penalty = actions.reduce((v, c) => v + Math.min(c.cost, 0), 0);
     const fixed = calls.find((c) => c.shown === p && c.rank)?.rank;
+    if (g.office)
+      awards.push(...officeAwards(g, p, calls.find((c) => c.shown === p && c.rank)?.after ?? Infinity));
     const bonus = awards.reduce((s, x) => s + x[1], 0);
     return {
       p,

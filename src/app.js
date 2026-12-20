@@ -44,6 +44,7 @@ function host() {
     label: '我的名单',
     slots: Array.from({ length: 12 }, (_, i) => ({ enabled: i < 6, name: '', memo: '' })),
     title: '假面之夜',
+    company: false,
     duel: false,
     rounds: 10,
     extras: '',
@@ -272,6 +273,7 @@ function host() {
           btn('history', '我的对局 · ' + db.games.length),
       ) +
       `<div class="lobby"><section class="hero"><div><small>AI MASQUERADE　/　游戏大厅</small><h1>谁藏在面具后？</h1><p>你来主持，AI 来猜。复制发言，开启一场匿名群聊。</p></div><div class="art">${[1, 4, 0, 2, 3].map((x) => bot(x)).join('')}</div></section>
+ <section class="office-banner"><div class="cast">${officeCast.slice(0, 3).map(portrait).join('')}</div><div class="grow"><strong>AI 身份迷局　·　今天谁被裁员？</strong><div>6 个 AI 公开亮相，暗中争取各自的利益。8 次表决决定公司的命运。</div></div>${btn('companyDemo', '试玩公司局', 'trial')}${btn('officeSetup', d.company ? '已选择公司局 ↓' : '设置正式局', 'office-select')}</section>
  <div class="setup"><section class="panel"><div class="row wrap"><h2 class="grow">参赛席位</h2>${btn('example', '示例名单', 'soft')}${btn('bulk', '批量粘贴')}${btn('templates', '名单模板')}</div>
  <p id="summary"></p>
  <div class="seat labels"><b>启用</b><b>真实型号</b><b>窗口备注</b></div>
@@ -282,10 +284,11 @@ function host() {
    .join('')}</details>
  ${d.slots.length < 26 ? btn('more', '＋ 添加席位', 'link') : ''}</section>
  <section class="panel settings"><h2>本局设置</h2><label>公开局名<input id="title" maxlength="60" value="${esc(d.title)}"></label>
- <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
+ <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel || d.company ? '' : 'active')}${btn('company', '公司局', d.company ? 'active' : '')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
- <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中加分，对手明牌出局。猜错扣分，首次仅在轮末提示，第二次立即明牌出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ ${d.company ? '<p class="tip">公司局 · 6 人 8 轮<br>公开型号，暗猜职位。各领一张职位卡和一张目的卡。每次回复附一票，轮末自动开票，剧情随之推进。</p>' : ''}
+ <label>比赛轮数 <small>${d.company ? '剧本固定' : '3 – 30 轮'}</small><input id="rounds" ${d.company ? 'disabled' : ''} type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
+ <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中加分，对手明牌出局。猜错扣分，首次仅在轮末提示，第二次立即明牌出局。出局者仍陪聊。'}轮末默认展示判断小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。无法使用临时对话时，尽量隔离账号或工作区。页面无法阻断平台记忆。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -359,11 +362,31 @@ function host() {
           summary();
           save();
         };
-    for (const id of ['multi', 'duel'])
+    click('officeSetup', () => {
+      $('company').click();
+      $('company').scrollIntoView({ block: 'center' });
+    });
+    click('companyDemo', () => {
+      const game = create({
+        company: true,
+        title: officeTitle,
+        demo: true,
+        slots: officeCast.map((name) => ({ name, enabled: true })),
+      });
+      simulate(game, 6);
+      openGame(game, true);
+    });
+    for (const id of ['multi', 'company', 'duel'])
       click(id, () => {
-        if (d.duel !== (id === 'duel')) {
+        if (d.duel !== (id === 'duel') || !!d.company !== (id === 'company')) {
+          d.company = id === 'company';
+          if (d.company) {
+            if (d.title === '假面之夜') d.title = officeTitle;
+            if (d.slots.every((x) => !x.name && !x.memo))
+              officeCast.forEach((name, i) => Object.assign(d.slots[i], { name, enabled: true }));
+          } else if (d.title === officeTitle) d.title = '假面之夜';
           d.duel = id === 'duel';
-          d.rounds = d.duel ? 6 : 10;
+          d.rounds = d.company ? 8 : d.duel ? 6 : 10;
           save();
           lobby();
         }
@@ -381,7 +404,8 @@ function host() {
       )
         return;
       db.draft = fresh();
-      examples.forEach((name, i) => (db.draft.slots[i].name = name));
+      if (d.company) Object.assign(db.draft, { company: true, rounds: 8, title: officeTitle });
+      (d.company ? officeCast : examples).forEach((name, i) => (db.draft.slots[i].name = name));
       save();
       lobby();
     });
@@ -489,7 +513,13 @@ function host() {
               '<b>' +
               alphabet[i] +
               ' · ' +
-              esc(x.name) +
+              (game.office
+                ? esc(game.office.models[i]) +
+                  ' · ' +
+                  esc(x.name) +
+                  ' · ' +
+                  esc(ambitions[game.office.goals[i]][0])
+                : esc(x.name)) +
               '</b> ' +
               esc(x.memo) +
               '</div>',
@@ -534,11 +564,14 @@ function host() {
         Object.assign(d, {
           title: x.title,
           duel: x.duel,
+          company: !!x.office,
           rounds: x.rounds,
           extras: x.pool.filter((y) => !x.players.some((z) => z.name === y)).join('\n'),
         });
         d.slots.forEach((y) => (y.enabled = false));
-        x.players.forEach((y, j) => (d.slots[j] = { ...y, enabled: true }));
+        x.players.forEach(
+          (y, j) => (d.slots[j] = { ...y, name: x.office ? x.office.models[j] : y.name, enabled: true }),
+        );
         db.draft = d;
         $('modal').remove();
         save();
@@ -582,6 +615,11 @@ function host() {
         '语气比较轻松。',
         '回复很简洁。',
       ][(sim.turn + sim.round) % 6];
+      if (game.office) {
+        const { pick } = assignment(game, p, sim.round);
+        o.vote = sim.position === 6 ? String(1 + ((sim.round - 1) % 3)) : pick;
+        o.public = officeDemoLine(sim.round, sim.position, o.vote);
+      }
       o.guesses.forEach((x) => {
         x.model = sim.locks[p][x.target]?.model || pool.pop();
         x.confidence = random(81) + 20;
@@ -661,7 +699,9 @@ function host() {
     click('screen', showScreen);
     click('pure', pure);
     click('backup', () => download('主持人完整存档-含答案-' + g.code + '.json', JSON.stringify(g)));
-    click('public', () => download('匿名聊天回放.json', JSON.stringify(publicLog(g, s))));
+    click('public', () =>
+      download(g.office ? '公司局公开回放.json' : '匿名聊天回放.json', JSON.stringify(publicLog(g, s))),
+    );
     click('csv', () => download('剧透-成绩.csv', scoreCSV(g, s)));
     click('home', () => {
       db.current = null;
@@ -698,7 +738,9 @@ function host() {
         '观众小结预览',
         '<p>' +
           (g.hideRecaps ? '当前已隐藏。' : '轮末自动展示。') +
-          '仅显示匿名短句和判断强度，不公布型号或正误。' +
+          (g.office
+            ? '显示公开 AI 头像、短句和判断强度，不公布私卡或正误。'
+            : '仅显示匿名短句和判断强度，不公布型号或正误。') +
           (pending ? '含当前待确认的判断。' : '') +
           (partial ? '本轮仅预览已有条目。' : '') +
           '</p>' +
@@ -718,7 +760,7 @@ function host() {
         s.ls
           .map(
             (p) =>
-              `<details><summary>${p} · ${esc(person(g, p).name)}　${esc(person(g, p).memo)}</summary><b>锁定</b><p>${
+              `<details><summary>${p} · ${g.office ? esc(officePlayer(g, p)) + ' · ' + assignment(g, p, s.round).goal[0] + ' · ' : ''}${esc(person(g, p).name)}　${esc(person(g, p).memo)}</summary><b>锁定</b><p>${
                 Object.values(s.locks[p])
                   .map((x) =>
                     esc(x.target + ' · ' + (x.model || '未答') + ' 第 ' + x.round + ' 轮 ' + x.source),
@@ -732,8 +774,8 @@ function host() {
   function side() {
     const order = g.orders[s.round - 1];
     return `<aside class="panel order"><div class="row"><h3 class="grow">本轮顺序</h3><small>${s.ls.length} 人</small></div><div class="queue">
- ${order.map((p, i) => `<div id="seat${p}" class="row ${s.p === p ? 'now' : ''}">${avatar(g, p)}<b>选手 ${p}</b><small>${i < s.position - 1 || s.done ? '✓' : s.p === p ? '发言中' : String(i + 1).padStart(2, '0')}</small></div>`).join('')}</div>
- <div class="stack">${btn('locate', '定位当前选手', 'link')}${btn('candidates', '候选头像') + btn('private', '后台记录')}${btn('rules', '比赛规则')}${btn('play', '聊天回放')}
+ ${order.map((p, i) => `<div id="seat${p}" class="row ${s.p === p ? 'now' : ''}">${avatar(g, p)}<b>${g.office ? p + ' · ' + esc(officePlayer(g, p)) : '选手 ' + p}</b><small>${i < s.position - 1 || s.done ? '✓' : s.p === p ? '发言中' : String(i + 1).padStart(2, '0')}</small></div>`).join('')}</div>
+ <div class="stack">${btn('locate', '定位当前选手', 'link')}${btn('candidates', g.office ? '职位图鉴' : '候选头像') + btn('private', '后台记录')}${btn('rules', '比赛规则')}${btn('play', '聊天回放')}
  <details><summary>导出与备份</summary>${btn('backup', '完整存档 · 含答案', 'full')}${btn('public', '公开聊天回放', 'full')}${g.stage === endStage(g) ? btn('csv', '成绩 CSV · 剧透', 'full') : ''}</details></div></aside>`;
   }
   function station() {
@@ -760,7 +802,9 @@ function host() {
         btn('abort', '终止并保留记录', 'link')
       );
     const me = person(g, s.p);
-    return `<div class="who row">${avatar(g, s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(me.name)}</h3>${esc(me.memo)}</div></div>
+    const task = g.office ? assignment(g, s.p, s.round) : null;
+    return `<div class="who row">${avatar(g, s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(g.office ? officePlayer(g, s.p) : me.name)}</h3>${esc(me.memo)}</div></div>
+ ${task ? `<div class="mission"><b>${task.job[0]} · ${task.goal[0]}</b><div>${eliminated(s.calls, s.p) ? '已出局，仍须投票，不再获任务分。' : '推动 ' + task.pick + ' ' + meetings[s.round - 1][2][task.pick - 1] + ' 通过　+' + task.points + ' 分'}</div></div>` : ''}
  ${btn('copy', '复制给选手 ' + s.p + '　↗', 'primary full')}<div class="row wrap">${btn('rebuild', '重建当前选手上下文', 'link')}${btn('fix', '复制纠正请求', 'link')}</div>
  ${g.challenge && s.calls.length && eliminated(s.calls, s.p) ? '<p>已出局 · 继续聊天，无需填写猜测。</p>' : ''}<label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
  <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
@@ -828,6 +872,12 @@ function host() {
     controls();
     click('private', privateView);
     click('candidates', () => {
+      if (g.office)
+        return modal(
+          '职位图鉴 · 各一人',
+          '<p>AI 公开，职位和个人目的独立随机抽取。</p>' +
+            jobs.map(([name, line]) => '<article><b>' + name + '</b>　' + line + '</article>').join(''),
+        );
       modal(
         '候选型号',
         '<p>顺序与选手字母无关。头像仅作游戏标识。</p>' + portraitGrid(g.pool) + artInfo(),
@@ -911,6 +961,7 @@ function host() {
     click('fix', () =>
       copy(
         '请按原规则重新提交本次回复，修正格式。只输出一个 JSON，不附解释，填齐全部目标。' +
+          (g.office ? 'model 填职位，vote 填字符串 1、2 或 3。' : '') +
           JSON.stringify(blank(g, s)),
       ),
     );
@@ -988,6 +1039,16 @@ function host() {
           esc(o.note) +
           '</p>',
       );
+      if (g.office)
+        set(
+          'secretText',
+          '<p>本轮票选 ' +
+            o.vote +
+            ' · ' +
+            meetings[s.round - 1][2][o.vote - 1] +
+            '</p>' +
+            $('secretText').innerHTML,
+        );
       if (o.expose) {
         const guess = o.guesses.find((x) => x.target === o.expose);
         set(
@@ -1055,6 +1116,7 @@ function host() {
       if (Array.isArray(x.guesses))
         o.guesses = o.guesses.map((y) => x.guesses.find((z) => z?.target === y.target) || y);
       o.lock = x.lock;
+      if (g.office && ['1', '2', '3'].includes(x.vote)) o.vote = x.vote;
       if (g.challenge) o.expose = x.expose ?? null;
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
@@ -1064,13 +1126,17 @@ function host() {
       '逐项校对 · 选手 ' + s.p,
       `<details><summary>查看原回复</summary><pre>${esc(raw)}</pre></details>
  <label>公开发言<textarea id="pub">${esc(o.public)}</textarea></label>
- <p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>
+ ${g.office ? `<label>本轮投票<select id="vote"><option value="">请选择</option>${meetings[s.round - 1][2].map((label, i) => '<option value="' + (i + 1) + '" ' + (o.vote === String(i + 1) ? 'selected' : '') + '>' + (i + 1) + ' · ' + label + '</option>').join('')}</select></label><p>选择职位，右侧填写置信度。</p>` : '<p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>'}
  ${o.guesses.map((x) => `<div class="row guess-choice"><b>${x.target}</b><button type="button" aria-label="选择候选型号" id="pick${x.target}"></button><select aria-label="猜测 ${x.target}" id="m${x.target}">${options(['', ...names], x.model)}</select><input aria-label="置信度 ${x.target}" type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</div>`).join('')}
  <label>秘密锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
  ${g.challenge && o.guesses.length ? '<label>主动揭露 · 按本次猜测判定<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。' + esc(challengeHint(g, s)) + '</p>' : ''}
  <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
     );
     for (const { target } of o.guesses) {
+      if (g.office) {
+        $('pick' + target).remove();
+        continue;
+      }
       const select = $('m' + target);
       select.onchange = () => {
         const name = select.value;
@@ -1082,6 +1148,7 @@ function host() {
     click('prepare', () => {
       const r = blank(g, s);
       r.public = val('pub');
+      if (g.office) r.vote = val('vote');
       r.note = val('note');
       if ($('expose')) r.expose = val('expose') === '不揭露' ? null : val('expose');
       r.lock = val('lock') === '无' ? null : val('lock');
@@ -1108,9 +1175,19 @@ function host() {
   function drawReplay() {
     const { log, index, external, speed } = play;
     const messages = log.messages.slice(0, index),
-      round = messages.at(-1).round;
+      round = log.office
+        ? Math.min(8, 1 + log.office.polls.filter((t) => t.after <= index).length)
+        : messages.at(-1).round;
     frame = {
       ...log,
+      ...(log.office
+        ? {
+            office: {
+              models: log.office.models,
+              polls: log.office.polls.filter((t) => t.after <= index),
+            },
+          }
+        : {}),
       calls: (log.calls || []).filter((c) => c.after <= index),
       warnings: filter ? [] : (log.warnings || []).filter((w) => w.after <= index),
       recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),

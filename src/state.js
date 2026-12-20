@@ -1,3 +1,4 @@
+import { jobNames, ambitions } from './office.js';
 import {
   opening,
   makeOrders,
@@ -60,8 +61,17 @@ export function validate(g, s, o) {
   exact(
     o,
     'turnId player public guesses lock note' +
+      (g.office ? ' vote' : '') +
       (g.challenge && Object.hasOwn(o, 'expose') ? ' expose' : ''),
   );
+  if (g.office) {
+    check(['1', '2', '3'].includes(o.vote), '投票 vote 只能填字符串 1、2 或 3');
+    check(
+      !ambitions.some(([label, text]) => o.public.includes(label) || o.public.includes(text)) &&
+        !/我的职位是|你的秘密目的|本轮争取方案|私卡内容/u.test(o.public),
+      '公开发言疑似含私卡，请先校对',
+    );
+  }
   const eligible = guessTargets(s);
   if (g.challenge && Object.hasOwn(o, 'expose') && o.expose !== null) {
     check(eligible.includes(o.expose), '只能揭露尚未明牌的对手，出局后不能揭露');
@@ -71,7 +81,7 @@ export function validate(g, s, o) {
   check(o.turnId === turnId(g, s), '编号过期或不符，请重新复制');
   check(validText(o.public, 200), '公开发言应为 1～200 字，不可含隐藏控制符');
   check(
-    !/秘密判断|私下判断|秘密猜测|私有判断|(?:guesses|note|lock|expose|turnId|confidence|私密|锁定|置信度|理由)\s*[：:]|["“](?:guesses|note|lock|expose|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(
+    !/秘密判断|私下判断|秘密猜测|私有判断|(?:guesses|note|lock|expose|vote|turnId|confidence|私密|锁定|置信度|理由)\s*[：:]|["“](?:guesses|note|lock|expose|vote|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(
       o.public,
     ),
     '疑似含私密段或 JSON，请校正公开字段',
@@ -87,8 +97,11 @@ export function validate(g, s, o) {
     check(!targets.has(target), target + ' 目标重复');
     targets.add(target);
     const model = typeof x.model === 'string' && g.pool.find((y) => clean(y) === clean(x.model));
-    check(model && model !== person(g, s.p).name, target + ' 型号未知或选择了自己');
-    check(!used.has(model), target + ' 型号重复');
+    check(
+      model && model !== person(g, s.p).name,
+      target + (g.office ? ' 职位未知或选择了自己' : ' 型号未知或选择了自己'),
+    );
+    check(!used.has(model), target + (g.office ? ' 职位重复' : ' 型号重复'));
     used.add(model);
     check(integer(confidence, 0, 100), target + ' 置信度须为 0～100 整数');
     check(!s.locks[s.p][target] || s.locks[s.p][target].model === model, target + ' 已锁定，不可更改');
@@ -180,7 +193,8 @@ export function restore(g) {
     'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage' +
       (Object.hasOwn(g, 'orderSeed') ? ' orderSeed' : '') +
       (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : '') +
-      (Object.hasOwn(g, 'challenge') ? ' challenge' : ''),
+      (Object.hasOwn(g, 'challenge') ? ' challenge' : '') +
+      (Object.hasOwn(g, 'office') ? ' office' : ''),
   );
   check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
   check(
@@ -203,6 +217,24 @@ export function restore(g) {
     n = g.players.length;
   check(g.duel ? n === 2 && integer(g.pool.length, 6, 100) : integer(n, 3, 26) && g.pool.length === n);
   names(g.pool);
+  if (Object.hasOwn(g, 'office')) {
+    exact(g.office, 'models goals');
+    const { models, goals } = g.office;
+    check(
+      !g.duel &&
+        g.challenge === 2 &&
+        n === 6 &&
+        g.rounds === 8 &&
+        jobNames.every((j, i) => g.pool[i] === j),
+    );
+    check(Array.isArray(models) && names(models).length === 6);
+    check(
+      Array.isArray(goals) &&
+        goals.length === 6 &&
+        new Set(goals).size === 6 &&
+        goals.every((x) => integer(x, 0, 5)),
+    );
+  }
   names(
     g.players.map((x) => {
       exact(x, 'name memo');
