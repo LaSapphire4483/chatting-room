@@ -1,0 +1,106 @@
+export const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+export const opening='欢迎各位来到聊天室，比赛正式开始，祝各位好运。'
+export const examples=['GPT Astra','Claude Opus','Gemini Neon','DeepSeek','Qwen','GLM']
+export const check=(ok,msg='存档结构错误')=>{if(!ok)throw new Error(msg)}
+export const integer=(x,min,max)=>Number.isInteger(x)&&x>=min&&x<=max
+export const clean=s=>s.normalize('NFKC').trim().replace(/\s+/gu,' ').toLowerCase()
+export const hidden=/[\p{Cc}\p{Cf}]/u
+export const line=(s,max=100)=>typeof s==='string'&&s.trim()!==''&&s.length<=max&&!hidden.test(s)&&!/[\u2028\u2029]/u.test(s)
+const segmenter=new Intl.Segmenter('zh',{granularity:'grapheme'})
+export function validText(s,max,empty=false){
+ if(typeof s!=='string'||(!empty&&!s.trim())||s.length>max*50||hidden.test(s.replace(/[\n\r\u200d]/g,'')))return false
+ return [...segmenter.segment(s)].length<=max
+}
+export function names(list){
+ const seen=new Set()
+ return list.map((s,i)=>{
+ check(line(s),'第 '+(i+1)+' 项名称无效，限 100 字且不可换行')
+ check(!seen.has(clean(s)),'名称重复 · '+s)
+ seen.add(clean(s));return s.trim()
+ })
+}
+export function random(n){
+ const buf=new Uint32Array(1),limit=2**32-(2**32%n)
+ do{crypto.getRandomValues(buf)}while(buf[0]>=limit)
+ return buf[0]%n
+}
+export function shuffle(list,rng=random){
+ const a=[...list]
+ for(let i=a.length-1;i>0;i--){const j=rng(i+1);[a[i],a[j]]=[a[j],a[i]]}
+ return a
+}
+export const uid=()=>crypto.randomUUID()
+export const code=()=>uid().slice(0,8).toUpperCase()
+export const letters=g=>alphabet.slice(0,g.players.length).split('')
+export const person=(g,p)=>g.players[alphabet.indexOf(p)]
+export function create({slots,title,duel=false,rounds=duel?6:10,extras=[],draw=false,demo=false},rng=random){
+ check(line(title,60),'请填写公开局名，限 60 字')
+ const active=[],seen=new Map()
+ slots.forEach(({enabled,name,memo=''},i)=>{
+ if(!enabled)return
+ check(line(name),'席位 '+(i+1)+' 缺少名称、含换行或超过 100 字')
+ check(!seen.has(clean(name)),'席位 '+(i+1)+' 与席位 '+seen.get(clean(name))+' 名称重复')
+ check(memo===''||line(memo,160),'席位 '+(i+1)+' 备注无效')
+ seen.set(clean(name),i+1);active.push({name:name.trim(),memo})
+ })
+ check(integer(active.length,duel?2:3,duel&&!draw?2:26),duel?'请指定两位选手，或选择随机抽取':'标准群聊需要 3～26 人')
+ check(integer(rounds,3,30),'轮数应为 3～30 的整数')
+ const options=names([...active.map(x=>x.name),...(duel?extras:[])])
+ check(!duel||integer(options.length,6,100),'双人候选池需要 6～100 个不同型号')
+ const players=shuffle(active,rng).slice(0,duel?2:26),ls=letters({players})
+ // Avoid a coincidental exact match with letter order or the input order.
+ let pool
+ do{pool=shuffle(options,rng)}while(pool.every((s,i)=>s===options[i])||pool.every((s,i)=>s===players[i]?.name))
+ return {version:1,kind:'host',rules:'v1',id:uid(),code:code(),title:title.trim(),duel,demo,rounds,players,pool,
+ colors:shuffle([...alphabet].map((_,i)=>i),rng).slice(0,ls.length),
+ orders:Array.from({length:rounds},()=>shuffle(ls,rng)),events:[],revision:0,paused:false,aborted:false,stage:0}
+}
+export function price(r,R){
+ const k=Math.floor(6*(r-2)/(R-2))
+ return [[10,-5],[9,-4],[8,-3],[7,-3],[6,-2],[5,-2],[4,-1]][k]
+}
+export function rules(g){
+ if(g.duel)return '候选池含两位真身，其余为干扰。第 1 轮起可正式锁定对手。本轮双方都发言后才判定。单方锁定猜对则胜，猜错则负。双方锁定一对一错则正确者胜，同对或同错平局。都未锁定则继续，末轮自动定稿。'
+ const m=g.players.length-1
+ return '每个型号对应一人。首轮不可锁，第 2 轮起每轮可锁一项，锁后不可改，最后一轮自动锁定剩余项。识别分（轮次 正确/错误）'+
+ Array.from({length:g.rounds-1},(_,i)=>'第'+(i+2)+'轮 +'+price(i+2,g.rounds).join('/')).join('，')+
+ '。每位对手猜错你 +3，未答按末轮错误计且不算隐藏。无人识破且都有答案 +5，全员识破 −3。全局最早正确轮（含末轮）答对者均得火眼金睛 +2。全猜对得全知者 +5，至少 '+Math.max(2,Math.ceil(m/2))+' 人把你猜成同一错误型号得千面者 +3，同时全知且无人识破得完美犯罪 +5。各奖励一次，可叠加。总分高者胜，同分比正确数、正确平均锁定轮更早、隐藏成功数，再同则并列。置信度不计分。'
+}
+export const endStage=g=>g.players.length+3
+export function settle(g,locks){
+ const ls=letters(g),m=ls.length-1
+ const cells=ls.flatMap(p=>Object.values(locks[p]).map(x=>({...x,from:p,hit:x.model===person(g,x.target).name})))
+ if(g.duel){
+ const winners=cells.map(x=>x.hit?x.from:x.target)
+ return {cells,result:winners.length===2&&winners[0]!==winners[1]?'平局':'选手 '+winners[0]+' 获胜'}
+ }
+ const earliest=Math.min(...cells.filter(x=>x.hit).map(x=>x.round))
+ const rows=ls.map(p=>{
+ const mine=cells.filter(x=>x.from===p),correct=mine.filter(x=>x.hit)
+ const incoming=cells.filter(x=>x.target===p),fooled=incoming.filter(x=>x.model&&!x.hit)
+ const count=correct.length,hides=fooled.length,awards=[]
+ const detect=mine.reduce((s,x)=>s+price(x.round,g.rounds)[x.hit?0:1],0)
+ const avg=count?correct.reduce((s,x)=>s+x.round,0)/count:Infinity
+ if(hides===m)awards.push(['无人识破',5])
+ if(incoming.filter(x=>x.hit).length===m)awards.push(['全员识破',-3])
+ if(correct.some(x=>x.round===earliest))awards.push(['火眼金睛',2])
+ if(count===m)awards.push(['全知者',5])
+ if(fooled.some(x=>fooled.filter(y=>y.model===x.model).length>=Math.max(2,Math.ceil(m/2))))awards.push(['千面者',3])
+ if(count===m&&hides===m)awards.push(['完美犯罪',5])
+ const bonus=awards.reduce((s,x)=>s+x[1],0)
+ return {p,count,avg,hides,detect,hide:3*hides,awards,bonus,total:detect+3*hides+bonus}
+ })
+ const compare=(a,b)=>b.total-a.total||b.count-a.count||a.avg-b.avg||b.hides-a.hides
+ rows.sort(compare)
+ rows.forEach((r,i)=>r.rank=i&&!compare(r,rows[i-1])?rows[i-1].rank:i+1)
+ const top=(a,key)=>a.filter(x=>x[key]===Math.max(...a.map(y=>y[key])))
+ const pairs=[]
+ for(const x of cells.filter(x=>x.hit&&x.from<x.target)){
+ const y=cells.find(y=>y.hit&&y.from===x.target&&y.target===x.from)
+ if(y)pairs.push({pair:x.from+' ↔ '+x.target,early:-Math.max(x.round,y.round)})
+ }
+ const titles=[['最佳侦探',top(rows,'detect').map(x=>x.p)],['最佳演员',top(rows,'hide').map(x=>x.p)],
+ ['最高置信度误判',top(cells.filter(x=>x.model&&!x.hit),'confidence').map(x=>x.from+' → '+x.target+' · '+x.confidence+'%')],
+ ['最早互相认出',top(pairs,'early').map(x=>x.pair+' · 第 '+(-x.early)+' 轮')]]
+ return {cells,rows,titles}
+}
