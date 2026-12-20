@@ -122,6 +122,7 @@ with sync_playwright() as w:
         old = g.copy()
         del old['orderSeed']
         old.pop('challenge',None)
+        old.pop('topics',None)
         old.update(orders=[list('ABC'),list('CBA')]*5,events=[dict(type='absent',player='A')],revision=1)
     p.set_input_files('#file',dict(name='legacy.json',mimeType='application/json',buffer=json.dumps(old).encode()))
     p.wait_for_selector('#copy')

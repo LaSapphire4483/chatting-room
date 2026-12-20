@@ -1,3 +1,4 @@
+import { validTopics } from './topics.js';
 import { jobNames, ambitions, officePolls, officePlayer } from './office.js';
 import { names } from './rules.js';
 import { roundRecaps, validateRecaps } from './recaps.js';
@@ -62,6 +63,14 @@ export function publicLog(g, s) {
   return {
     kind: 'public',
     ...challenges,
+    ...(g.topics
+      ? {
+          version: 6,
+          calls: challenges.calls || [],
+          warnings: challenges.warnings || [],
+          topics: g.topics.slice(0, s.round),
+        }
+      : {}),
     ...(g.office
       ? {
           version: 5,
@@ -85,11 +94,12 @@ export function readPublic(o) {
       (o.version >= 2 ? ' recaps' : '') +
       (o.version >= 3 ? ' calls' : '') +
       (o.version >= 4 ? ' warnings' : '') +
-      (o.version === 5 ? ' office' : ''),
+      (o.version === 5 ? ' office' : '') +
+      (o.version === 6 ? ' topics' : ''),
   );
   check(
     o.kind === 'public' &&
-      [1, 2, 3, 4, 5].includes(o.version) &&
+      [1, 2, 3, 4, 5, 6].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -149,6 +159,11 @@ export function readPublic(o) {
     }
   }
   if (o.version >= 4) validateChallenges(o, n);
+  if (o.version === 6)
+    check(
+      validTopics(o.topics, o.rounds, Math.min(o.rounds, completedRounds(o.messages, n).size + 1)),
+      '同题与回放轮次不符',
+    );
   if (o.version === 5) {
     exact(o.office, 'models polls');
     const { models, polls } = o.office,
@@ -335,4 +350,59 @@ export function scoreCSV(g, s) {
       )
       .join('\r\n')
   );
+}
+
+// Only shown on the host after the complete scoreboard has been revealed.
+export function matchReport(g, s) {
+  check(!g.duel && !g.office && s.done && g.stage === endStage(g), '完整揭晓后才能生成复盘');
+  const { rows, cells } = settle(g, s.locks);
+  return [
+    '《' + g.title + '》赛后复盘 · 含身份答案',
+    '以下是比赛结果数据。未锁定的草稿、选手备注和判断依据不在表内。',
+    ...rows.flatMap((x) => {
+      const guesses = cells
+        .filter((c) => c.from === x.p)
+        .map(
+          (c) =>
+            c.target +
+            ' → ' +
+            (c.model || '未答') +
+            '（第' +
+            c.round +
+            '轮' +
+            c.source +
+            ' ' +
+            (c.hit ? '✓' : '×') +
+            ' ' +
+            price(c.round, g.rounds)[c.hit ? 0 : 1] +
+            '分）',
+        );
+      const calls = s.calls
+        .filter((c) => c.by === x.p)
+        .map((c) => (c.hit ? '揭露 ' + c.shown + ' +' + c.cost : '揭露失误 ' + c.cost));
+      return [
+        '',
+        '第 ' +
+          x.rank +
+          ' 名 · ' +
+          x.p +
+          ' · ' +
+          person(g, x.p).name +
+          '　' +
+          x.total +
+          ' 分' +
+          (x.fixed ? '（出局定名次）' : ''),
+        '识别 ' +
+          x.detect +
+          '，隐藏 ' +
+          x.hide +
+          '，奖励 ' +
+          x.bonus +
+          '，揭露净分 ' +
+          ((x.reward || 0) + (x.penalty || 0)),
+        '锁定与定稿　' + (guesses.join('，') || '无'),
+        ...(calls.length ? [calls.join('，')] : []),
+      ];
+    }),
+  ].join('\n');
 }

@@ -6,6 +6,7 @@ import {
   priorities,
   signedCash,
 } from './office.js';
+import { topicAt } from './topics.js';
 import { OMITTED_IDEA } from './recaps.js';
 import { alphabet, callText, publicNames } from './rules.js';
 export const esc = (x) =>
@@ -105,11 +106,17 @@ export function recapHTML({ round, rows }, d, host = false) {
     return `<details open class="recap"><summary class="recap-heading">${heading}</summary>${list}</details>`;
   return `<section class="recap" aria-label="第 ${round} 轮选手判断小结"><div class="recap-heading">${heading}</div>${list}</section>`;
 }
+export function topicHTML(d, r, current = false) {
+  const card = topicAt(d, r);
+  if (!card) return '';
+  return `<section class="topic-card ${current ? 'topic-live' : 'topic-history'}"><div><b>第 ${r} 轮 · 全员同题</b><span>${card[0]}</span><strong>${card[1]}</strong></div><p>${card[2]}</p></section>`;
+}
 export function exposedBar(d) {
-  if (!d.calls?.length || d.stage) return officeBar(d);
+  const banner = d.stage ? '' : officeBar(d) + topicHTML(d, d.round, true);
+  if (!d.calls?.length || d.stage) return banner;
   const known = new Map(d.calls.map((c) => [c.shown, c]));
   return (
-    officeBar(d) +
+    banner +
     '<div class="exposed" aria-label="明牌选手">' +
     [...known.values()]
       .map(
@@ -143,7 +150,13 @@ export function chatHTML(d, host = false) {
   let last = 0;
   return d.messages
     .map((x, i) => {
-      const sep = x.round !== last ? '<div class="sep">第 ' + x.round + ' 轮</div>' : '';
+      const sep =
+        x.round !== last
+          ? '<div class="sep">第 ' +
+            x.round +
+            ' 轮</div>' +
+            (x.round !== d.round ? topicHTML(d, x.round) : '')
+          : '';
       last = x.round;
       if (x.by === '主持人')
         return (

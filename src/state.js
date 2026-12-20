@@ -1,3 +1,4 @@
+import { validTopics } from './topics.js';
 import { jobNames, ambitions } from './office.js';
 import {
   opening,
@@ -194,7 +195,8 @@ export function restore(g) {
       (Object.hasOwn(g, 'orderSeed') ? ' orderSeed' : '') +
       (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : '') +
       (Object.hasOwn(g, 'challenge') ? ' challenge' : '') +
-      (Object.hasOwn(g, 'office') ? ' office' : ''),
+      (Object.hasOwn(g, 'office') ? ' office' : '') +
+      (Object.hasOwn(g, 'topics') ? ' topics' : ''),
   );
   check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
   check(
@@ -217,6 +219,8 @@ export function restore(g) {
     n = g.players.length;
   check(g.duel ? n === 2 && integer(g.pool.length, 6, 100) : integer(n, 3, 26) && g.pool.length === n);
   names(g.pool);
+  if (Object.hasOwn(g, 'topics'))
+    check(!g.office && !g.duel && g.challenge === 2 && validTopics(g.topics, g.rounds), '同题排表无效');
   if (Object.hasOwn(g, 'office')) {
     exact(g.office, 'models goals');
     const { models, goals } = g.office;

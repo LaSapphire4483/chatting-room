@@ -1,3 +1,4 @@
+import { shuffledDeck, planTopics, validTopics } from './topics.js';
 import { officeRules, officeAwards, jobNames } from './office.js';
 export const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const opening = '欢迎各位来到聊天室，比赛正式开始，祝各位好运。';
@@ -121,6 +122,8 @@ export function create(
     slots,
     title,
     company = false,
+    pace = 0,
+    topicDeck,
     duel = false,
     rounds = company ? 8 : duel ? 6 : 10,
     extras = [],
@@ -166,10 +169,17 @@ export function create(
     });
   }
   orderSeed ??= rng(2 ** 32);
+  let topics;
+  if (!duel && !company && pace) {
+    check([2, 3].includes(pace), '未知话题节奏');
+    topics = planTopics(rounds, pace, topicDeck ?? shuffledDeck((cards) => shuffle(cards, rng)));
+    check(validTopics(topics, rounds), '话题排表错误');
+  }
   return {
     version: 1,
     kind: 'host',
     ...(office ? { office } : {}),
+    ...(topics ? { topics } : {}),
     ...(!duel ? { challenge: 2 } : {}),
     rules: 'v1',
     id: uid(),
@@ -283,6 +293,12 @@ export function callText(c) {
 }
 export function rules(g) {
   if (g.office || g.company) return officeRules + baseRules(g).replaceAll('型号', '职位');
+  if (!g.duel && g.challenge === 2)
+    return (
+      (g.topics || g.pace ? '同题轮每人用正常发言作答，题目不单独计分，其余轮自由聊天。' : '') +
+      '主持人话题中的型号名不代表系统确认。秘密锁定只在赛后公布正误，锁错不算揭露失误。出局后保留已有锁定，不再定稿未锁项。' +
+      baseRules(g)
+    );
   return baseRules(g);
 }
 function baseRules(g) {

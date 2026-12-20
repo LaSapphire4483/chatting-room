@@ -45,6 +45,7 @@ function host() {
     slots: Array.from({ length: 12 }, (_, i) => ({ enabled: i < 6, name: '', memo: '' })),
     title: '假面之夜',
     company: false,
+    pace: 3,
     duel: false,
     rounds: 10,
     extras: '',
@@ -261,6 +262,10 @@ function host() {
     frame = null;
     sync();
     const d = db.draft;
+    d.pace ??= 3;
+    const standard = !d.duel && !d.company;
+    const newDeck = () => shuffledDeck((cards) => shuffle(cards));
+    d.topicDeck ??= newDeck();
     const seat = (x, i) => `<div class="seat ${x.enabled ? 'enabled' : ''}">
  <label><input type="checkbox" id="on${i}" ${x.enabled ? 'checked' : ''}> ${String(i + 1).padStart(2, '0')}</label>
  <div class="seat-model"><span class="mini-face" id="face${i}">${seatIcon(x.name)}</span><input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="选择或输入型号" maxlength="100" value="${esc(x.name)}">${btn('choose' + i, '⌄', 'choose-model', 'aria-label="席位 ' + (i + 1) + ' 选择头像与型号" aria-haspopup="listbox" aria-expanded="false"')}</div>
@@ -288,6 +293,7 @@ function host() {
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  ${d.company ? '<p class="tip">公司局 · 6 人 8 轮<br>公开型号，暗猜职位。各领一张职位卡和一张目的卡。每次回复附一票，轮末自动开票，剧情随之推进。</p>' : ''}
  <label>比赛轮数 <small>${d.company ? '剧本固定' : '3 – 30 轮'}</small><input id="rounds" ${d.company ? 'disabled' : ''} type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
+ ${standard ? `<div class="topic-setup"><label>话题节奏<select id="pace"><option value="3" ${d.pace === 3 ? 'selected' : ''}>每 3 轮同题</option><option value="2" ${d.pace === 2 ? 'selected' : ''}>每 2 轮同题</option><option value="0" ${!d.pace ? 'selected' : ''}>全程自由聊</option></select></label><div class="row"><small id="topicPlan" class="grow"></small>${btn('previewTopics', '预览题目', 'link')}</div></div>` : ''}
  <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中加分，对手明牌出局。猜错扣分，首次仅在轮末提示，第二次立即明牌出局。出局者仍陪聊。'}轮末默认展示判断小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。无法使用临时对话时，尽量隔离账号或工作区。页面无法阻断平台记忆。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
@@ -296,6 +302,14 @@ function host() {
       $('modal').classList.add('gallery');
     });
     const summary = () => {
+      if (standard) {
+        const picks = topicRounds(d.rounds, d.pace);
+        set(
+          'topicPlan',
+          picks.length ? '第 ' + picks.join('、') + ' 轮自动出题，其余轮自由聊。' : '不自动插入话题。',
+        );
+        $('previewTopics').hidden = !picks.length;
+      }
       const count = d.slots.filter((x) => x.enabled && x.name.trim()).length,
         n = d.duel && d.draw ? Math.min(2, count) : count;
       set(
@@ -309,6 +323,37 @@ function host() {
           ' 次发言',
       );
     };
+    if (standard) {
+      $('pace').onchange = () => {
+        d.pace = +val('pace');
+        summary();
+        save();
+      };
+      const previewTopics = () => {
+        const topics = planTopics(d.rounds, d.pace, d.topicDeck);
+        modal(
+          '本局同题预览',
+          '<p>同一轮的每位选手收到同一道题，照常发言，不增加复制次数或额外得分。开局后题目固定。</p>' +
+            btn('swapTopics', '换一组', 'soft') +
+            topicRounds(d.rounds, d.pace)
+              .map((r) => topicHTML({ topics }, r))
+              .join(''),
+        );
+        click('swapTopics', () => {
+          const previous = d.topicDeck;
+          d.topicDeck = newDeck();
+          // Change every visible card, even in a three-round game.
+          for (let i = 0; i < 5; i++) {
+            if ([i, i + 5, i + 10].some((j) => previous[j] === d.topicDeck[j])) {
+              for (const j of [i, i + 5, i + 10]) d.topicDeck[j] = previous[(j + 5) % 15];
+            }
+          }
+          save();
+          previewTopics();
+        });
+      };
+      click('previewTopics', previewTopics);
+    }
     summary();
     $('reserve').ontoggle = () => (reserve = $('reserve').open);
     d.slots.forEach((x, i) => {
@@ -404,6 +449,7 @@ function host() {
       )
         return;
       db.draft = fresh();
+      if (standard) Object.assign(db.draft, { pace: d.pace, topicDeck: d.topicDeck, rounds: d.rounds });
       if (d.company) Object.assign(db.draft, { company: true, rounds: 8, title: officeTitle });
       (d.company ? officeCast : examples).forEach((name, i) => (db.draft.slots[i].name = name));
       save();
@@ -478,6 +524,8 @@ function host() {
     click('demo', () => {
       const game = create({
         title: '午夜电台',
+        pace: 3,
+        topicDeck: [0, 1, 2],
         demo: true,
         slots: examples.map((name) => ({ enabled: true, name })),
       });
@@ -491,6 +539,7 @@ function host() {
           esc(
             rules({
               ...d,
+              challenge: d.duel ? undefined : 2,
               players: d.slots.filter((x) => x.enabled),
               rounds: integer(d.rounds, 3, 30) ? d.rounds : 10,
             }),
@@ -532,6 +581,7 @@ function host() {
       click('redraw', () => $('start').click());
       click('begin', () => {
         $('modal').remove();
+        if (game.topics) d.topicDeck = newDeck();
         openGame(game, true);
       });
     });
@@ -565,6 +615,7 @@ function host() {
           title: x.title,
           duel: x.duel,
           company: !!x.office,
+          pace: x.topics ? (x.topics[1] === null ? 3 : 2) : 0,
           rounds: x.rounds,
           extras: x.pool.filter((y) => !x.players.some((z) => z.name === y)).join('\n'),
         });
@@ -606,7 +657,8 @@ function host() {
         o = blank(game, sim),
         locked = Object.values(sim.locks[p]).map((x) => x.model);
       const pool = shuffle(game.pool.filter((x) => x !== person(game, p).name && !locked.includes(x)));
-      o.public = lines[sim.turn % lines.length];
+      o.public =
+        topicSamples[game.topics?.[sim.round - 1]]?.[sim.position - 1] || lines[sim.turn % lines.length];
       o.note = [
         '接话节奏很快。',
         '对方连续反问。',
@@ -702,6 +754,26 @@ function host() {
     click('public', () =>
       download(g.office ? '公司局公开回放.json' : '匿名聊天回放.json', JSON.stringify(publicLog(g, s))),
     );
+    click('report', () => {
+      const text = matchReport(g, s);
+      modal(
+        '赛后复盘 · 含身份答案',
+        '<p>完整揭晓后可分享给参赛选手。仅含正式成绩和已结算猜测。</p><textarea id="reportText" readonly rows="12"></textarea>' +
+          btn('copyReport', '复制完整复盘', 'primary'),
+      );
+      $('reportText').value = text;
+      click('copyReport', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          toast('已复制赛后复盘');
+        } catch {
+          if ($('reportText')) {
+            $('reportText').select();
+            toast('已选中，请手动复制');
+          }
+        }
+      });
+    });
     click('csv', () => download('剧透-成绩.csv', scoreCSV(g, s)));
     click('home', () => {
       db.current = null;
@@ -783,6 +855,7 @@ function host() {
     if (s.done)
       return `<h2>${g.stage ? '揭晓进度 ' + g.stage + ' / ' + endStage(g) : '等待揭晓'}</h2><p>先公开猜测，再逐个翻牌，最后公开命中与结果。</p>
  ${g.stage < endStage(g) ? btn('advance', !g.stage ? '展示猜测矩阵' : g.stage <= s.ls.length ? '翻开选手 ' + s.ls[g.stage - 1] : g.stage === s.ls.length + 1 ? '公布命中与轮次' : g.duel ? '公布胜负' : '公布排行榜', 'primary full') : btn('analyze', analysis ? '关闭赛后分析' : '赛后分析', 'primary full')}
+ ${!g.duel && !g.office && g.stage === endStage(g) ? btn('report', '分享赛后复盘 · 含答案', 'soft full') : ''}
  <div class="row wrap">${btn('back', '上一步', '', !g.stage ? 'disabled' : '')}${btn('all', '一键揭晓')}${btn('reset', '重新播放')}</div>
  ${
    analysis
@@ -805,6 +878,7 @@ function host() {
     const task = g.office ? assignment(g, s.p, s.round) : null;
     return `<div class="who row">${avatar(g, s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(g.office ? officePlayer(g, s.p) : me.name)}</h3>${esc(me.memo)}</div></div>
  ${task ? `<div class="mission"><b>${task.job[0]} · ${task.goal[0]}</b><div>${eliminated(s.calls, s.p) ? '已出局，仍须投票，不再获任务分。' : '推动 ' + task.pick + ' ' + meetings[s.round - 1][2][task.pick - 1] + ' 通过　+' + task.points + ' 分'}</div></div>` : ''}
+ ${myProgress(g, s) ? '<div class="my-progress">' + esc(myProgress(g, s)) + '</div>' : ''}
  ${btn('copy', '复制给选手 ' + s.p + '　↗', 'primary full')}<div class="row wrap">${btn('rebuild', '重建当前选手上下文', 'link')}${btn('fix', '复制纠正请求', 'link')}</div>
  ${g.challenge && s.calls.length && eliminated(s.calls, s.p) ? '<p>已出局 · 继续聊天，无需填写猜测。</p>' : ''}<label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
  <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
@@ -1175,11 +1249,17 @@ function host() {
   function drawReplay() {
     const { log, index, external, speed } = play;
     const messages = log.messages.slice(0, index),
-      round = log.office
-        ? Math.min(8, 1 + log.office.polls.filter((t) => t.after <= index).length)
-        : messages.at(-1).round;
+      round = log.topics
+        ? Math.min(
+            log.rounds,
+            1 + Math.floor(messages.filter((x) => x.by !== '主持人').length / log.colors.length),
+          )
+        : log.office
+          ? Math.min(8, 1 + log.office.polls.filter((t) => t.after <= index).length)
+          : messages.at(-1).round;
     frame = {
       ...log,
+      ...(log.topics ? { topics: log.topics.slice(0, round) } : {}),
       ...(log.office
         ? {
             office: {

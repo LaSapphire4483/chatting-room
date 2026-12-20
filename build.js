@@ -8,6 +8,7 @@ const license = readFileSync('art/LICENSE', 'utf8');
 const inline = (value) => JSON.stringify(value).replaceAll('<', '\\u003c');
 const script = [
   'office',
+  'topics',
   'rules',
   'state',
   'protocol',
