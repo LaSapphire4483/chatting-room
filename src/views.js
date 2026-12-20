@@ -1,0 +1,55 @@
+import {alphabet} from './rules.js'
+export const esc=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+export const $=id=>document.getElementById(id)
+export const btn=(id,text,cls='',extra='')=>'<button type="button" id="'+id+'" class="'+cls+'" '+extra+'>'+text+'</button>'
+export const palette=['#9b88ff','#54dbba','#ff9a74','#77bbff','#ffcb53','#f38cb8','#6ed9eb','#b8e46c','#ff8989','#6aa1ff','#e690ef','#6ce3d1','#eeb17b']
+export function bot(index=0,p=''){
+ const color=palette[index%13]
+ return `<svg class="bot" viewBox="0 0 64 64" aria-hidden="true" fill="${color}" stroke="#211f40" stroke-width="2.7" stroke-linejoin="round">
+ <path d="M32 15V7"/><circle cx="32" cy="6" r="4"/><rect x="2" y="27" width="60" height="16" rx="5"/>
+ <rect x="7" y="14" width="50" height="41" rx="14"/><path d="M14 25Q15 20 22 20" stroke="white" fill="none" stroke-linecap="round"/>
+ <rect x="13" y="24" width="38" height="21" rx="10" fill="#242143"/><path d="M24 31v6m16-6v6" stroke="white" stroke-width="4.5" stroke-linecap="round"/>
+ ${index>=13?'<path d="M25 50h14" stroke-dasharray="3 2"/>':''}
+ ${p?`<circle cx="51" cy="51" r="11" fill="white"/><text x="51" y="56" text-anchor="middle" font-size="15" font-family="Arial" font-weight="900" fill="#211f40" stroke="none">${p}</text>`:''}</svg>`
+}
+export const avatar=(g,p)=>bot(g.colors[alphabet.indexOf(p)],p)
+export const logo=`<div class="logo"><svg width="38" height="38" viewBox="0 0 40 40"><rect width="40" height="40" rx="12" fill="#5941e8"/><path fill="white" d="M5 13Q13 9 20 14Q27 9 35 13L32 24Q27 32 20 25Q13 32 8 24Z"/><path d="M11 18l5 2m13-2-5 2" stroke="#39259a" stroke-width="3.5" stroke-linecap="round"/></svg>AI 假面聊天室</div>`
+export const tag=g=>g.demo?'<span class="tag coral">演示局</span>':''
+export const options=(arr,v)=>arr.map(x=>'<option '+(x===v?'selected':'')+'>'+esc(x)+'</option>').join('')
+export function chatHTML(d){
+ let last=0
+ return d.messages.map((x,i)=>{
+ const sep=x.round!==last?'<div class="sep">第 '+x.round+' 轮</div>':''
+ last=x.round
+ if(x.by==='主持人')return sep+'<div class="notice"><b>主持人</b> '+esc(x.text)+'</div>'
+ return sep+`<div class="msg">${avatar(d,x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i+1).padStart(2,'0')}</small><div class="bubble ${x.absent?'miss':''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g,m=>'<mark>'+m+'</mark>')}</div></div></div>`
+ }).join('')
+}
+export function analysisHTML(list,p=''){
+ return list.filter(x=>!p||x.player===p).map(x=>`<article><b>第 ${x.round} 轮 · 选手 ${x.player}</b><p>${x.items.map(i=>esc(i.target+' → '+i.model+' '+i.confidence+'%'+(i.change?' ('+(i.change>0?'+':'')+i.change+')':'')+(i.lock?' 已锁定':''))).join('　')||'缺席'}</p>${esc(x.note)}</article>`).join('')
+}
+export function revealHTML(d){
+ const ls=[...alphabet.slice(0,d.colors.length)]
+ if(d.analysis)return '<h2>赛后分析</h2>'+analysisHTML(d.analysis)
+ if(d.result)return '<section class="winner"><small>双人对决</small><h1>'+esc(d.result)+'</h1>'+ls.map((p,i)=>avatar(d,p)+p+' · '+esc(d.cards[i])).join('　')+'</section>'
+ if(d.rows)return `<h2>最终排行榜</h2><div class="podium">${d.rows.filter(x=>x.rank<=3).map(x=>`<div>${avatar(d,x.p)}<b>第 ${x.rank} 名 · ${x.p}</b>${esc(d.cards[alphabet.indexOf(x.p)])}<strong>${x.total} 分</strong></div>`).join('')}</div>
+ <div class="titles">${d.titles.map(([title,who])=>'<div><small>'+title+'</small><b>'+esc(who.join('、')||'空缺')+'</b></div>').join('')}</div>
+ <h3>积分明细</h3>${d.rows.map(x=>`<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b></summary>
+ 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count?(x.avg).toFixed(2):'—'}
+ <p>${d.cells.filter(c=>c.from===x.p).map(c=>esc(c.target+' → '+(d.matrix[alphabet.indexOf(x.p)][alphabet.indexOf(c.target)]||'未答')+' · 第 '+c.round+' 轮 '+c.source+' '+(c.points>0?'+':'')+c.points)).join('<br>')}</p>
+ 隐藏 ${x.hides} × 3　${d.cells.filter(c=>c.target===x.p).map(c=>esc(c.from+' 猜 '+(d.matrix[alphabet.indexOf(c.from)][alphabet.indexOf(x.p)]||'未答'))).join('，')}
+ <p>${x.awards.map(a=>a.join(' ')).join('，')||'无奖励'}</p></details>`).join('')}`
+ return `<h2>${d.cells?'命中与锁定轮次':d.stage===1?'最终猜测矩阵':'身份揭晓 · '+d.cards.length+' / '+ls.length}</h2>
+ <div class="cards">${ls.map((p,i)=>`<div class="${d.cards[i]?'flipped':''}">${avatar(d,p)}<b>选手 ${p}</b><span>${esc(d.cards[i]||'？')}</span>${d.points?.length?'<b>'+d.points[i].total+' 分</b>':''}</div>`).join('')}</div>
+ <p>行是猜测者，列是被猜的选手。</p>
+ <div class="table"><table><thead><tr><th>猜 ↓</th>${ls.map(x=>'<th>'+x+'</th>').join('')}</tr></thead><tbody>${ls.map((p,i)=>'<tr><th>'+p+'</th>'+ls.map((q,j)=>{
+ const cell=d.cells?.find(x=>x.from===p&&x.target===q)
+ return '<td>'+(i===j?'—':esc(d.matrix[i][j]||'未提交'))+(cell?'<br><b class="'+(cell.hit?'ok':'bad')+'">'+(cell.hit?'✓':'×')+' 第 '+cell.round+' 轮 · '+cell.source+(cell.points!==null?' '+cell.points+'分':'')+'</b>':'')+'</td>'
+ }).join('')+'</tr>').join('')}</tbody></table></div>`
+}
+export function paintScreen(d){
+ const old=$('feed'),keep=old&&old.scrollHeight-old.scrollTop-old.clientHeight>60&&old.dataset.stage===String(d.stage),y=old?.scrollTop
+ $('app').innerHTML=`<div class="screen"><header>${logo}<div class="grow">${tag(d)} ${esc(d.title)}</div><b>第 ${d.round} / ${d.rounds} 轮</b>${d.current?'<b class="next">'+avatar(d,d.current)+' 选手 '+d.current+' 发言中</b>':''}</header>
+ <div id="feed" data-stage="${d.stage}" class="${d.stage?'reveal':'flow'}">${d.stage?revealHTML(d):chatHTML(d)}</div></div>`
+ $('feed').scrollTop=keep?y:d.stage?0:$('feed').scrollHeight
+}
