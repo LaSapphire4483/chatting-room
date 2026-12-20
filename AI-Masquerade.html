@@ -1004,6 +1004,106 @@ article {
   width: 92px;
   height: 92px;
 }
+
+/* Derived system cards stay in the transcript and never take keyboard focus. */
+.recap {
+  margin: 1.25em auto 0.6em;
+  padding: 1em 1.25em;
+  max-width: 44em;
+  border: 1px solid #dcd8fa;
+  border-radius: 18px;
+  background: linear-gradient(112deg, #f1efff, #f6f7ff 68%, #eefaf9);
+  box-shadow: 0 3px 8px #362d7206;
+}
+.recap-heading,
+.recap li {
+  display: flex;
+  gap: 0.65em;
+  align-items: center;
+}
+.recap-heading strong {
+  font-size: 1.1em;
+  color: #392594;
+}
+.recap-heading small,
+.recap li small {
+  margin-left: auto;
+  flex: none;
+}
+.recap-icon,
+.recap .speaker {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.85em;
+  height: 1.85em;
+  border-radius: 0.55em;
+}
+.recap-icon {
+  background: #5c40de;
+  color: #fff;
+}
+.recap-icon svg {
+  width: 80%;
+  height: 80%;
+}
+.recap .system-label {
+  border-radius: 0.5em;
+  background: #e6e1ff;
+  color: #4a369f;
+  font-weight: 600;
+  font-size: 0.8em;
+  padding: 0.12em 0.5em;
+}
+.recap ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.8em 0 0;
+  display: grid;
+  gap: 0.55em;
+}
+.recap .speaker {
+  color: #211f40;
+  font-weight: 800;
+  background: var(--tint);
+  border-radius: 50%;
+  font-size: 0.85em;
+}
+.recap li bdi {
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.recap li small {
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+}
+.screen .recap {
+  font-size: 0.92em;
+}
+@media (max-width: 560px) {
+  .recap,
+  .screen .recap {
+    font-size: 13px;
+    padding: 12px;
+    margin: 14px 0 4px;
+  }
+  .recap-heading,
+  .recap li {
+    gap: 6px;
+  }
+  .recap-heading {
+    flex-wrap: wrap;
+  }
+  .recap-heading small {
+    font-size: 11px;
+  }
+  .recap li {
+    align-items: flex-start;
+  }
+  .recap li small {
+    display: none;
+  }
+}
 </style></head>
 <body><main id="app"></main><script>'use strict';(function(){
 document.currentScript.remove();
@@ -1652,6 +1752,66 @@ function scoreCSV(g, s) {
   );
 }
 
+// A recap belongs to the visible transcript, never to the event log.
+// Quotes retain the original message number and do not make claims about intent.
+const quoteSegments = new Intl.Segmenter('zh', { granularity: 'grapheme' });
+function excerpt(text) {
+  let result = '',
+    length = 0;
+  for (const { segment } of quoteSegments.segment(text.trim().replace(/\s+/gu, ' '))) {
+    if (length++ === 32) return result + '…';
+    result += segment;
+  }
+  return result;
+}
+
+function selectQuotes(lines) {
+  const picks = new Map();
+  const take = (line) => {
+    if (line && picks.size < 3 && !picks.has(line.quote)) picks.set(line.quote, line);
+  };
+  // Keep the two ends of an explicit @ reference together where possible.
+  for (const line of lines) {
+    const mention = line.quote.match(/[@＠]\s*(?:选手\s*)?([A-Z])(?![A-Za-z0-9_])/u);
+    if (!mention || mention[1] === line.by) continue;
+    take(lines.find((x) => x.by === mention[1] && x.number < line.number));
+    take(line);
+    break;
+  }
+  take(lines.find((line) => /[?？]/u.test(line.quote)));
+  take(lines[0]);
+  take(lines.at(-1));
+  return [...picks.values()].sort((a, b) => a.number - b.number);
+}
+
+// A partial round (including a replay paused before the last turn) stays silent.
+// Absences close a turn, but only player-authored public text can be quoted.
+function roundRecaps(messages, count) {
+  const cards = new Map();
+  let round = 0,
+    seen = new Set(),
+    lines = [];
+  messages.forEach(({ round: r, by, text, absent }, index) => {
+    if (r !== round) {
+      round = r;
+      seen = new Set();
+      lines = [];
+    }
+    if (!/^[A-Z]$/.test(by) || by.charCodeAt(0) - 65 >= count || seen.has(by)) return;
+    seen.add(by);
+    if (!absent && text.trim()) lines.push({ by, number: index + 1, quote: excerpt(text) });
+    if (seen.size === count) {
+      cards.set(index, {
+        round,
+        spoken: lines.length,
+        absent: count - lines.length,
+        quotes: selectQuotes(lines),
+      });
+    }
+  });
+  return cards;
+}
+
 
 
 
@@ -1756,6 +1916,7 @@ function artInfo() {
 }
 
 
+
 const esc = (x) =>
   String(x ?? '')
     .replaceAll('&', '&amp;')
@@ -1795,7 +1956,22 @@ const logo = `<div class="logo"><svg width="38" height="38" viewBox="0 0 40 40">
 const tag = (g) => (g.demo ? '<span class="tag coral">演示局</span>' : '');
 const options = (arr, v) =>
   arr.map((x) => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('');
+function recapHTML({ round, spoken, absent, quotes }, colors) {
+  const rows = quotes
+    .map(
+      ({ by, number, quote }) =>
+        `<li><span class="speaker" style="--tint:${palette[colors[alphabet.indexOf(by)] % palette.length]}">${by}</span><bdi>“${esc(quote)}”</bdi><small>#${String(number).padStart(2, '0')}</small></li>`,
+    )
+    .join('');
+  return `<section class="recap" aria-label="第 ${round} 轮小结">
+ <div class="recap-heading">
+ <span class="recap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M10 3Q10 12 1 12Q10 12 10 22Q10 12 20 12Q10 12 10 3M19 0Q19 5 14 5Q19 5 19 10Q19 5 24 5Q19 5 19 0"/></svg></span>
+ <strong>第 ${round} 轮小结</strong><span class="system-label">系统</span>
+ <small>${spoken} 人发言${absent ? ' · ' + absent + ' 人缺席' : ''}</small></div>
+ ${rows ? '<ul>' + rows + '</ul>' : '<p>本轮没有可回顾的公开发言。</p>'}</section>`;
+}
 function chatHTML(d) {
+  const recaps = roundRecaps(d.messages, d.colors.length);
   let last = 0;
   return d.messages
     .map((x, i) => {
@@ -1804,7 +1980,8 @@ function chatHTML(d) {
       if (x.by === '主持人') return sep + '<div class="notice"><b>主持人</b> ' + esc(x.text) + '</div>';
       return (
         sep +
-        `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>`
+        `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
+        (recaps.has(i) ? recapHTML(recaps.get(i), d.colors) : '')
       );
     })
     .join('');

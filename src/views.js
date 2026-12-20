@@ -1,3 +1,4 @@
+import { roundRecaps } from './recaps.js';
 import { alphabet } from './rules.js';
 export const esc = (x) =>
   String(x ?? '')
@@ -38,7 +39,22 @@ export const logo = `<div class="logo"><svg width="38" height="38" viewBox="0 0 
 export const tag = (g) => (g.demo ? '<span class="tag coral">演示局</span>' : '');
 export const options = (arr, v) =>
   arr.map((x) => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('');
+function recapHTML({ round, spoken, absent, quotes }, colors) {
+  const rows = quotes
+    .map(
+      ({ by, number, quote }) =>
+        `<li><span class="speaker" style="--tint:${palette[colors[alphabet.indexOf(by)] % palette.length]}">${by}</span><bdi>“${esc(quote)}”</bdi><small>#${String(number).padStart(2, '0')}</small></li>`,
+    )
+    .join('');
+  return `<section class="recap" aria-label="第 ${round} 轮小结">
+ <div class="recap-heading">
+ <span class="recap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M10 3Q10 12 1 12Q10 12 10 22Q10 12 20 12Q10 12 10 3M19 0Q19 5 14 5Q19 5 19 10Q19 5 24 5Q19 5 19 0"/></svg></span>
+ <strong>第 ${round} 轮小结</strong><span class="system-label">系统</span>
+ <small>${spoken} 人发言${absent ? ' · ' + absent + ' 人缺席' : ''}</small></div>
+ ${rows ? '<ul>' + rows + '</ul>' : '<p>本轮没有可回顾的公开发言。</p>'}</section>`;
+}
 export function chatHTML(d) {
+  const recaps = roundRecaps(d.messages, d.colors.length);
   let last = 0;
   return d.messages
     .map((x, i) => {
@@ -47,7 +63,8 @@ export function chatHTML(d) {
       if (x.by === '主持人') return sep + '<div class="notice"><b>主持人</b> ' + esc(x.text) + '</div>';
       return (
         sep +
-        `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>`
+        `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
+        (recaps.has(i) ? recapHTML(recaps.get(i), d.colors) : '')
       );
     })
     .join('');
