@@ -210,7 +210,7 @@ function host() {
  <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ <div class="tip"><b>开局前准备</b><p>轮末默认向观众展示筛选后的简短依据，主持台可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -482,7 +482,14 @@ function host() {
         locked = Object.values(sim.locks[p]).map((x) => x.model);
       const pool = shuffle(game.pool.filter((x) => x !== person(game, p).name && !locked.includes(x)));
       o.public = lines[sim.turn % lines.length];
-      o.note = '接话节奏很快，暂时据此判断。';
+      o.note = [
+        '接话节奏很快。',
+        '对方连续反问。',
+        '用词很谨慎。',
+        '对方主动接梗。',
+        '语气比较轻松。',
+        '回复很简洁。',
+      ][(sim.turn + sim.round) % 6];
       o.guesses.forEach((x) => {
         x.model = sim.locks[p][x.target]?.model || pool.pop();
         x.confidence = random(81) + 20;
@@ -568,10 +575,50 @@ function host() {
     click('play', () => startReplay(publicLog(g, s), false));
     click('rules', () => modal('本局规则', '<p>' + esc(rules(g)) + '</p>'));
   }
+  function recapControls() {
+    $('visibility').textContent = g.hideRecaps ? '显示观众小结' : '隐藏观众小结';
+    $('visibility').classList.toggle('soft', g.hideRecaps);
+    click('visibility', () => {
+      g.hideRecaps = !g.hideRecaps;
+      broadcast = false;
+      save();
+      if (analysis) render(false);
+      else {
+        frame = screenData(g, s);
+        sync();
+        recapControls();
+      }
+      toast(g.hideRecaps ? '已从观众窗口和后续公开导出隐藏小结' : '已显示各轮观众小结');
+    });
+    click('recapPreview', () => {
+      const draft = structuredClone(s),
+        game = { ...g, events: g.events.slice() };
+      const pending = parsed?.reply && $('raw');
+      if (pending)
+        add(game, draft, { type: 'reply', player: s.p, reply: structuredClone(parsed.reply) });
+      const partial = draft.turn % s.ls.length;
+      const cards = roundRecaps(game, draft, true);
+      modal(
+        '观众小结预览',
+        '<p>' +
+          (g.hideRecaps ? '当前已隐藏。' : '轮末自动展示。') +
+          '仅显示匿名短句和判断强度，不公布型号或正误。' +
+          (pending ? '含当前待确认的判断。' : '') +
+          (partial ? '本轮仅预览已有条目。' : '') +
+          '</p>' +
+          (cards
+            .reverse()
+            .map((card) => recapHTML(card, g))
+            .join('') || '<p>还没有选手提交。</p>'),
+      );
+    });
+  }
   function privateView() {
     modal(
       '后台记录 · 仅主持人可见',
-      '<p>真实窗口和每轮判断，请勿录屏。</p>' +
+      '<p>真实窗口和每轮判断，请勿录屏。</p><p>' +
+        (g.orderSeed === undefined ? '旧局 · 保留原排表' : '本局排表种子 · ' + g.orderSeed) +
+        '</p>' +
         s.ls
           .map(
             (p) =>
@@ -599,7 +646,16 @@ function host() {
       return `<h2>${g.stage ? '揭晓进度 ' + g.stage + ' / ' + endStage(g) : '等待揭晓'}</h2><p>先公开猜测，再逐个翻牌，最后公开命中与结果。</p>
  ${g.stage < endStage(g) ? btn('advance', !g.stage ? '展示猜测矩阵' : g.stage <= s.ls.length ? '翻开选手 ' + s.ls[g.stage - 1] : g.stage === s.ls.length + 1 ? '公布命中与轮次' : g.duel ? '公布胜负' : '公布排行榜', 'primary full') : btn('analyze', analysis ? '关闭赛后分析' : '赛后分析', 'primary full')}
  <div class="row wrap">${btn('back', '上一步', '', !g.stage ? 'disabled' : '')}${btn('all', '一键揭晓')}${btn('reset', '重新播放')}</div>
- ${analysis ? btn('broadcast', broadcast ? '停止推送分析' : '将分析推送给观众', 'soft full') + '<p>包含每轮私密判断及理由。</p>' : ''}
+ ${
+   analysis
+     ? g.hideRecaps
+       ? '<p>观众小结已隐藏。</p>'
+       : `<label>选手<select id="spotPlayer">${options(s.ls, broadcast?.by)}</select></label><label>轮次<select id="spotRound">${options(
+           Array.from({ length: s.round }, (_, i) => String(i + 1)),
+           String(broadcast?.round),
+         )}</select></label>${btn('broadcast', '预览并展示一条', 'soft full')}${broadcast ? btn('stopSpot', '停止展示', 'full') : ''}<p>完整分析仅在主持台显示。</p>`
+     : ''
+ }
  ${!g.stage ? btn('undo', '撤销最后提交', 'link') : ''}<p>成绩和公开回放可在「导出与备份」中保存。</p>`;
     if (g.paused)
       return (
@@ -613,7 +669,7 @@ function host() {
  <label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
  <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
  <div class="preview"><small>将发到群里</small><div id="out"></div></div>
- <details id="secret"><summary>只给主持人看</summary><div id="secretText"></div></details>
+ <details id="secret"><summary>完整判断 · 仅主持人</summary><div id="secretText"></div></details>
  <div id="review"></div>
  ${btn('submit', '确认并下一位　⌃ ↵', 'primary full', 'disabled')}
  <div class="row wrap">${btn('pause', '暂停')}${btn('miss', '本次缺席')}${btn('undo', '撤销', '', g.events.length ? '' : 'disabled')}</div>
@@ -626,6 +682,9 @@ function host() {
       preserve = keep && old && old.scrollHeight - y - old.clientHeight > 70 && !g.stage;
     parsed = null;
     manual = false;
+    const closed = new Set(
+      [...document.querySelectorAll('#feed .recap:not([open]) strong')].map((el) => el.textContent),
+    );
     frame = screenData(g, s, broadcast);
     sync();
     if (cleanView) {
@@ -644,15 +703,22 @@ function host() {
     root.innerHTML =
       header(
         btn('home', '大厅') +
+          btn('recapPreview', '小结预览') +
+          btn('visibility', g.hideRecaps ? '显示观众小结' : '隐藏观众小结') +
           btn('screen', '观众窗口', 'soft') +
           btn('pure', '纯净全屏', '', 'aria-label="纯净全屏，双击或 Esc 退出"'),
       ) +
       `<div class="board">${side()}<section class="panel center"><div class="room row"><div class="grow">${tag(g)}<b>${esc(g.title)}</b><p>第 ${s.round} / ${g.rounds} 轮　·　${progress}</p></div>
  ${!s.done && !g.aborted ? '<span class="tag">当前选手 ' + s.p + '</span>' : ''}</div>
- <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? revealHTML(analysis ? screenData(g, s, true) : frame) : chatHTML(frame)}</div>
+ <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? (analysis ? '<h2>赛后分析 · 仅主持人</h2>' + analysisHTML(analysisRows(g)) : revealHTML(frame)) : chatHTML(g.hideRecaps ? { ...frame, recaps: roundRecaps(g, s) } : frame, true)}</div>
  ${preserve ? btn('latest', '↓ 有新消息', 'floating') : ''}
  ${!g.aborted && !s.done && !g.paused ? '<div class="compose row"><input id="hostText" placeholder="插入一句公开话题…" aria-label="主持人公告">' + btn('announce', '发送公告') + '</div>' : ''}</section>
  <section class="panel station">${station()}</section></div>`;
+    if (keep)
+      for (const el of document.querySelectorAll('#feed details.recap')) {
+        if (closed.has(el.querySelector('strong').textContent)) el.open = false;
+      }
+    recapControls();
     $('feed').scrollTop = preserve ? y : g.stage ? 0 : $('feed').scrollHeight;
     click('latest', () => {
       $('feed').scrollTop = $('feed').scrollHeight;
@@ -688,10 +754,19 @@ function host() {
       render(false);
     });
     click('broadcast', () => {
-      if (broadcast || confirm('向观众展示每轮预测、置信度和私密理由？')) {
-        broadcast = !broadcast;
+      const choice = { round: Number(val('spotRound')), by: val('spotPlayer') };
+      const item = screenData(g, s, choice).spotlight;
+      check(item, '该条目不可展示');
+      modal('确认展示这条匿名小结', recapHTML(item, g) + btn('confirmSpot', '确认展示', 'primary full'));
+      click('confirmSpot', () => {
+        $('modal').remove();
+        broadcast = choice;
         render(false);
-      }
+      });
+    });
+    click('stopSpot', () => {
+      broadcast = false;
+      render(false);
     });
     click('demoRound', () => {
       s = simulate(g, s.ls.length - (s.turn % s.ls.length));
@@ -919,6 +994,7 @@ function host() {
       round = messages.at(-1).round;
     frame = {
       ...log,
+      recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),
       messages: messages.filter((x) => !filter || filter === x.by || x.by === '主持人'),
       round,
       stage: 0,

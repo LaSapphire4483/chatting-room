@@ -1005,103 +1005,138 @@ article {
   height: 92px;
 }
 
-/* Derived system cards stay in the transcript and never take keyboard focus. */
 .recap {
-  margin: 1.25em auto 0.6em;
-  padding: 1em 1.25em;
-  max-width: 44em;
-  border: 1px solid #dcd8fa;
+  margin: 1.2em auto 0.5em;
+  max-width: 49em;
+  border: 1px solid #dcd8f7;
   border-radius: 18px;
-  background: linear-gradient(112deg, #f1efff, #f6f7ff 68%, #eefaf9);
-  box-shadow: 0 3px 8px #362d7206;
+  background: white;
+  box-shadow: 0 4px 16px #39239409;
+  overflow: hidden;
 }
-.recap-heading,
-.recap li {
+.recap-heading {
   display: flex;
-  gap: 0.65em;
   align-items: center;
+  gap: 0.55em;
+  padding: 0.68em 1em;
+  color: #392591;
+  background: linear-gradient(105deg, #ebe8ff, #f3f1ff 62%, #e6f9f4);
 }
-.recap-heading strong {
-  font-size: 1.1em;
-  color: #392594;
-}
-.recap-heading small,
-.recap li small {
+.recap-heading small {
   margin-left: auto;
-  flex: none;
+  font-size: 0.78em;
+  color: #534e78;
 }
-.recap-icon,
-.recap .speaker {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 1.85em;
-  height: 1.85em;
-  border-radius: 0.55em;
+details.recap .recap-heading:after {
+  content: '＋';
+}
+details.recap[open] .recap-heading:after {
+  content: '−';
 }
 .recap-icon {
-  background: #5c40de;
-  color: #fff;
-}
-.recap-icon svg {
-  width: 80%;
-  height: 80%;
-}
-.recap .system-label {
-  border-radius: 0.5em;
-  background: #e6e1ff;
-  color: #4a369f;
-  font-weight: 600;
-  font-size: 0.8em;
-  padding: 0.12em 0.5em;
+  display: grid;
+  place-items: center;
+  background: #5941e8;
+  color: white;
+  border-radius: 8px;
+  width: 1.75em;
+  height: 1.75em;
 }
 .recap ul {
   list-style: none;
-  padding: 0;
-  margin: 0.8em 0 0;
+  margin: 0;
+  padding: 0.15em 1em;
+}
+.recap li {
   display: grid;
+  grid-template-columns: 2.35em 3.7em 1fr auto;
+  align-items: center;
   gap: 0.55em;
+  padding: 0.52em 0;
 }
-.recap .speaker {
-  color: #211f40;
-  font-weight: 800;
-  background: var(--tint);
-  border-radius: 50%;
-  font-size: 0.85em;
+.recap li + li {
+  border-top: 1px solid #eeedf7;
 }
-.recap li bdi {
-  line-height: 1.5;
-  overflow-wrap: anywhere;
+.recap li .bot,
+.screen .recap li .bot {
+  width: 2.35em;
+  height: 2.35em;
 }
-.recap li small {
-  font-size: 0.8em;
-  font-variant-numeric: tabular-nums;
+.recap .metrics {
+  display: flex;
+  gap: 0.45em;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.86em;
+  justify-content: flex-end;
+}
+.recap .metrics span {
+  background: #f0effe;
+  color: #4630a7;
+  font-weight: 600;
+  border-radius: 8px;
+  padding: 0.24em 0.6em;
+}
+.recap .metrics em {
+  font-style: normal;
+  background: #d9f5eb;
+  color: #12694d;
+  border-radius: 8px;
+  padding: 0.24em 0.5em;
+}
+.recap .metrics small {
+  font-size: 0.91em;
 }
 .screen .recap {
-  font-size: 0.92em;
+  font-size: 0.91em;
 }
-@media (max-width: 560px) {
+@media (max-width: 1190px) {
+  .board .recap li {
+    grid-template-columns: 2.35em 3.7em 1fr;
+  }
+  .board .recap .metrics {
+    grid-column: 3;
+    justify-content: start;
+  }
+}
+@media (max-width: 650px) {
   .recap,
   .screen .recap {
     font-size: 13px;
-    padding: 12px;
-    margin: 14px 0 4px;
   }
   .recap-heading,
-  .recap li {
-    gap: 6px;
+  .recap ul {
+    padding-left: 0.72em;
+    padding-right: 0.72em;
   }
-  .recap-heading {
-    flex-wrap: wrap;
+  .recap li,
+  .board .recap li {
+    grid-template-columns: 2.35em 1fr;
+    gap: 0.15em 0.55em;
+    padding: 0.6em 0;
   }
-  .recap-heading small {
-    font-size: 11px;
+  .recap li .bot {
+    grid-row: 1 / span 2;
   }
-  .recap li {
-    align-items: flex-start;
+  .recap li bdi {
+    grid-column: 2;
+    grid-row: 2;
   }
-  .recap li small {
-    display: none;
+  .recap li b {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .recap .metrics,
+  .board .recap .metrics {
+    grid-row: 1;
+    grid-column: 2;
+    justify-content: end;
+    gap: 0.25em;
+    margin-left: 4em;
+  }
+  .recap .metrics span,
+  .recap .metrics em {
+    padding: 0.2em 0.35em;
   }
 }
 </style></head>
@@ -1159,12 +1194,83 @@ function shuffle(list, rng = random) {
   }
   return a;
 }
+// Private draw seed, separate from the identity, palette, pool and public game code.
+// The seed is for reproducible scheduling only. A duel consumes one random bit per round.
+function makeOrders(ls, rounds, seed) {
+  const n = ls.length;
+  check(integer(seed, 0, 0xffffffff) && integer(rounds, 3, 30) && integer(n, 2, 26), '排表参数无效');
+  if (n === 2)
+    return Array.from({ length: rounds }, (_, i) => ((seed >>> i) & 1 ? [ls[1], ls[0]] : ls.slice()));
+  // Mulberry32: bounded draws ensure that even an unlucky seed cannot hang a game.
+  let value = seed;
+  function draw(limit) {
+    let t = (value = (value + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * limit);
+  }
+  const history = [],
+    bias = {},
+    starts = {},
+    ends = {};
+  for (const p of ls) bias[p] = starts[p] = ends[p] = 0;
+  const position = (i) => (2 * i) / (n - 1) - 1;
+  function remember(row) {
+    history.push(row);
+    starts[row[0]]++;
+    ends[row.at(-1)]++;
+    row.forEach((p, i) => (bias[p] += position(i)));
+  }
+  remember(shuffle(ls, draw));
+  while (history.length < rounds) {
+    const prev = history.at(-1),
+      prevKey = prev.join(''),
+      older = history.at(-2)?.join('');
+    const options = new Map();
+    // Swapping the first two seats always satisfies both constraints for n >= 3.
+    // In particular, excluding the previous last speaker also excludes exact reversal.
+    const fallback = prev.slice();
+    [fallback[0], fallback[1]] = [fallback[1], fallback[0]];
+    for (let k = 0; k < 20; k++) {
+      const row = shuffle(ls, draw),
+        key = row.join('');
+      if (row[0] !== prev.at(-1) && key !== prevKey) options.set(key, row);
+    }
+    let best = fallback,
+      min = Infinity;
+    for (const [key, row] of options) {
+      // The dot product favors compensating for cumulative early/late positions.
+      // Random variation and a small repeat penalty keep that preference soft.
+      const cost =
+        row.reduce((v, p, i) => v + bias[p] * position(i), 0) +
+        1.5 * starts[row[0]] +
+        ends[row.at(-1)] +
+        (key === older ? 3 : 0) +
+        draw(8000) / 1000;
+      if (cost < min) {
+        best = row;
+        min = cost;
+      }
+    }
+    remember(best);
+  }
+  return history;
+}
 const uid = () => crypto.randomUUID();
 const code = () => uid().slice(0, 8).toUpperCase();
 const letters = (g) => alphabet.slice(0, g.players.length).split('');
 const person = (g, p) => g.players[alphabet.indexOf(p)];
 function create(
-  { slots, title, duel = false, rounds = duel ? 6 : 10, extras = [], draw = false, demo = false },
+  {
+    slots,
+    title,
+    duel = false,
+    rounds = duel ? 6 : 10,
+    extras = [],
+    draw = false,
+    demo = false,
+    orderSeed,
+  },
   rng = random,
 ) {
   check(line(title, 60), '请填写公开局名，限 60 字');
@@ -1193,6 +1299,7 @@ function create(
     pool.every((s, i) => s === options[i]) || pool.every((s, i) => s === players[i]?.name);
   for (let attempt = 0; clashes() && attempt < 24; attempt++) pool = shuffle(options, rng);
   while (clashes()) pool.push(pool.shift());
+  orderSeed ??= rng(2 ** 32);
   return {
     version: 1,
     kind: 'host',
@@ -1215,7 +1322,8 @@ function create(
         rng,
       ),
     ].slice(0, ls.length),
-    orders: Array.from({ length: rounds }, () => shuffle(ls, rng)),
+    orderSeed,
+    orders: makeOrders(ls, rounds, orderSeed),
     events: [],
     revision: 0,
     paused: false,
@@ -1461,7 +1569,9 @@ function undo(g) {
 function restore(g) {
   exact(
     g,
-    'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage',
+    'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage' +
+      (Object.hasOwn(g, 'orderSeed') ? ' orderSeed' : '') +
+      (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : ''),
   );
   check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
   check(
@@ -1499,6 +1609,14 @@ function restore(g) {
       ),
     '排表或头像无效',
   );
+  if (Object.hasOwn(g, 'hideRecaps')) check(typeof g.hideRecaps === 'boolean');
+  if (Object.hasOwn(g, 'orderSeed')) {
+    const expected = makeOrders(ls, g.rounds, g.orderSeed);
+    check(
+      expected.every((row, i) => row.join('') === g.orders[i].join('')),
+      '排表与种子不符',
+    );
+  }
   const s = replay(g);
   check(integer(g.stage, 0, s.done ? endStage(g) : 0) && !(s.done && (g.paused || g.aborted)));
   return s;
@@ -1568,7 +1686,7 @@ function promptFor(g, s, full = false) {
       : canLock(g, s) && allowed.length
         ? 'lock 填 null 或一个新锁定目标 ' + allowed.join('/') + '，锁定后不可改。'
         : '本次 lock 只能填 null。',
-    '只回复一个 JSON 对象，保留编号和本人字母。仅 public 转发，限 1～200 个可见字符。guesses 填齐其他每人一次，使用候选原名，排除自己，不重复型号，保留已锁定配对。各 confidence 独立填 0～100 整数。note 只写一句可观察线索，最多 120 字或留空，不要写思维过程。',
+    '只回复一个 JSON 对象，保留编号和本人字母。仅 public 转发给其他参赛者，限 1～200 个可见字符。guesses 填齐其他每人一次，使用候选原名，排除自己，不重复型号，保留已锁定配对。各 confidence 独立填 0～100 整数。note 只填一句可供观众观看的行为线索，建议用「选手字母 + 具体行为或语言特点」。不含身份、私密信息或思维过程，最多 120 字，可留空。',
     JSON.stringify(blank(g, s)),
   ]
     .filter(Boolean)
@@ -1625,10 +1743,12 @@ function parseReply(g, s, raw) {
 
 
 
+
 function publicLog(g, s) {
   return {
     kind: 'public',
-    version: 1,
+    version: 2,
+    recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
     rounds: g.rounds,
@@ -1637,10 +1757,10 @@ function publicLog(g, s) {
   };
 }
 function readPublic(o) {
-  exact(o, 'kind version title demo rounds colors messages');
+  exact(o, 'kind version title demo rounds colors messages' + (o.version === 2 ? ' recaps' : ''));
   check(
     o.kind === 'public' &&
-      o.version === 1 &&
+      [1, 2].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -1673,6 +1793,7 @@ function readPublic(o) {
     }
   }
   check(o.messages[0].by === '主持人' && o.messages[0].text === opening);
+  if (o.version === 2) validateRecaps(o);
   return o;
 }
 function analysisRows(g) {
@@ -1696,7 +1817,7 @@ function analysisRows(g) {
       return { player, round: Math.floor(i / g.players.length) + 1, items, note: reply?.note || '' };
     });
 }
-function screenData(g, s, analyze = false) {
+function screenData(g, s, spotlight = null) {
   const out = {
     ...publicLog(g, s),
     round: s.round,
@@ -1720,7 +1841,21 @@ function screenData(g, s, analyze = false) {
     out.points = rows?.map(({ p, total }) => ({ p, total })) || [];
     if (g.stage === endStage(g)) {
       Object.assign(out, { rows, titles, result });
-      if (analyze) out.analysis = analysisRows(g);
+      if (spotlight && !g.hideRecaps) {
+        const card = out.recaps.find((c) => c.round === spotlight.round);
+        const item = card?.rows.find((x) => x.by === spotlight.by);
+        if (item)
+          return {
+            title: g.title,
+            demo: g.demo,
+            round: card.round,
+            rounds: g.rounds,
+            colors: [...g.colors],
+            current: null,
+            stage: 1,
+            spotlight: { round: card.round, rows: [item] },
+          };
+      }
     }
   }
   return out;
@@ -1752,64 +1887,150 @@ function scoreCSV(g, s) {
   );
 }
 
-// A recap belongs to the visible transcript, never to the event log.
-// Quotes retain the original message number and do not make claims about intent.
-const quoteSegments = new Intl.Segmenter('zh', { granularity: 'grapheme' });
-function excerpt(text) {
-  let result = '',
-    length = 0;
-  for (const { segment } of quoteSegments.segment(text.trim().replace(/\s+/gu, ' '))) {
-    if (length++ === 32) return result + '…';
-    result += segment;
-  }
-  return result;
+
+
+
+// Only recognized, stand-alone observations can become a public sentence. Never
+// forward an arbitrary note, a guessed model or the host-side reply object.
+const EMPTY_IDEA = '没有填写简短依据。';
+const OMITTED_IDEA = '判断已提交，依据未展示。';
+const ABSENT_IDEA = '本轮缺席，未提交判断。';
+// A closed vocabulary, matched as a whole clause. No arbitrary suffixes,
+// quoted names or free-form objects may cross the audience boundary.
+const observation = new RegExp(
+  [
+    /^(?:我(?:觉得|感觉|发现|注意到|看到))?/.source,
+    /(?:(?:选手\s*)?([A-Z])\s*的?|(?:对方|他|她|这位选手)的?)?/.source,
+    /(?:刚才|本轮|这轮|这次|一直|总是|还是|经常|连续(?:[一二两三四五六七八九十\d]+(?:次|轮))?|主动|反复|又|在|很会|喜欢|常用|习惯|用|用了|只用|多次|偏爱|擅长|善于|很多|不少){0,3}/
+      .source,
+    '(?:接梗|接话|玩梗|追问|反问|提问|反驳|打趣|换话题|转移话题|回应|模仿|回避问题|举例|调侃|抛梗|开玩笑|点名|押韵|复述|附和|自嘲|解释|补充|总结|开场|收尾|' +
+      '短句|表情|表情包|问句|反问句|语气词|排比|分点|列举|比喻|语气|语速|句子|措辞|用词|表达|回答|回复|行文|文风|发言|风格|句式|节奏|标点|逻辑|话|' +
+      '接话节奏|说话风格|回复速度|聊天节奏|接梗速度|说话方式|语言风格|推理风格)',
+    /(?:的节奏|速度|方式|习惯|得|了|变化|显得|看起来)?/.source,
+    /(?:都|也|比较|特别|非常|更|很|挺|太|偏|好|有点|不太|相当|依旧|很有|常常|总是|明显|一直很|十分)?/
+      .source,
+    '(?:快|慢|短|长|多|少|自然|简短|简洁|简练|直接|轻松|克制|活泼|冷静|温和|犀利|幽默|谨慎|严谨|严肃|认真|随意|稳定|明显|一致|相似|独特|俏皮|流畅|正式|口语化|' +
+      '清晰|清楚|有条理|巧妙|准确|积极|细腻|生动|简洁明了|灵活|详细|干脆|熟悉|频繁|密集|有趣|礼貌|可爱|冷淡|很快|很稳|没变|和上轮一样|没有变化|了我|我|来回应|来接话|结尾|开头|收尾)?$',
+  ].join(''),
+  'u',
+);
+function safeClue(note, blocked, n) {
+  if (!note?.trim()) return EMPTY_IDEA;
+  const part = note
+    .normalize('NFKC')
+    .trim()
+    .split(/[，,。！？!?；;\n]/u, 1)[0]
+    .trim()
+    .replace(/\s+/gu, ' ');
+  if (part.length > 34) return OMITTED_IDEA;
+  const m = part.match(observation);
+  if (!m || (m[1] && alphabet.indexOf(m[1]) >= n)) return OMITTED_IDEA;
+  const folded = clean(part).replaceAll(' ', '');
+  if (blocked.some((x) => x && folded.includes(x))) return OMITTED_IDEA;
+  return part + '。';
 }
 
-function selectQuotes(lines) {
-  const picks = new Map();
-  const take = (line) => {
-    if (line && picks.size < 3 && !picks.has(line.quote)) picks.set(line.quote, line);
-  };
-  // Keep the two ends of an explicit @ reference together where possible.
-  for (const line of lines) {
-    const mention = line.quote.match(/[@＠]\s*(?:选手\s*)?([A-Z])(?![A-Za-z0-9_])/u);
-    if (!mention || mention[1] === line.by) continue;
-    take(lines.find((x) => x.by === mention[1] && x.number < line.number));
-    take(line);
-    break;
+// Results contain only the audience projection. "after" is the count of real
+// public messages through the last turn, including the opening announcement.
+function roundRecaps(g, s, preview = false) {
+  const n = s.ls.length;
+  const blocked = [...g.pool, ...g.players.map((x) => x.memo)].map((x) => clean(x).replaceAll(' ', ''));
+  const cards = [],
+    prior = new Map();
+  let rows = [],
+    round = 1;
+  for (const [index, event] of g.events.entries()) {
+    if (event.type === 'host') continue;
+    const { player: by, reply } = event;
+    const added = Object.values(s.locks[by]).filter((x) => x.round === round && x.source !== '未答');
+    const old = prior.get(by);
+    const idea = reply ? safeClue(reply.note, blocked, n) : ABSENT_IDEA;
+    const mentioned = idea.slice(0, -1).match(observation)?.[1];
+    const pick =
+      reply &&
+      (reply.guesses.find((x) => x.target === (reply.lock || mentioned)) ||
+        reply.guesses.reduce((a, b) => (b.confidence > a.confidence ? b : a)));
+    const previous = pick && old?.guesses.find((x) => x.target === pick.target);
+    const changed = !!previous && previous.model !== pick.model;
+    const delta = !previous || changed ? null : pick.confidence - previous.confidence;
+    const same =
+      !!reply &&
+      !!old &&
+      !added.length &&
+      reply.guesses.every((x) =>
+        old.guesses.some(
+          (y) => y.target === x.target && y.model === x.model && y.confidence === x.confidence,
+        ),
+      );
+    rows.push({
+      by,
+      idea,
+      focus: pick?.target ?? null,
+      pct: pick?.confidence ?? null,
+      delta,
+      status: !reply ? 'absent' : changed ? 'changed' : same ? 'same' : 'normal',
+      locks: added.length,
+    });
+    if (reply) prior.set(by, reply);
+    if (rows.length === n) {
+      rows.sort((a, b) => a.by.charCodeAt(0) - b.by.charCodeAt(0));
+      cards.push({ round, after: index + 2, rows });
+      rows = [];
+      round++;
+    }
   }
-  take(lines.find((line) => /[?？]/u.test(line.quote)));
-  take(lines[0]);
-  take(lines.at(-1));
-  return [...picks.values()].sort((a, b) => a.number - b.number);
-}
-
-// A partial round (including a replay paused before the last turn) stays silent.
-// Absences close a turn, but only player-authored public text can be quoted.
-function roundRecaps(messages, count) {
-  const cards = new Map();
-  let round = 0,
-    seen = new Set(),
-    lines = [];
-  messages.forEach(({ round: r, by, text, absent }, index) => {
-    if (r !== round) {
-      round = r;
-      seen = new Set();
-      lines = [];
-    }
-    if (!/^[A-Z]$/.test(by) || by.charCodeAt(0) - 65 >= count || seen.has(by)) return;
-    seen.add(by);
-    if (!absent && text.trim()) lines.push({ by, number: index + 1, quote: excerpt(text) });
-    if (seen.size === count) {
-      cards.set(index, {
-        round,
-        spoken: lines.length,
-        absent: count - lines.length,
-        quotes: selectQuotes(lines),
-      });
-    }
-  });
+  if (preview && rows.length) {
+    rows.sort((a, b) => a.by.charCodeAt(0) - b.by.charCodeAt(0));
+    cards.push({ round, after: g.events.length + 1, rows });
+  }
   return cards;
+}
+
+function validateRecaps(log) {
+  const n = log.colors.length;
+  check(Array.isArray(log.recaps) && log.recaps.length <= log.rounds);
+  const ends = [];
+  let count = 0;
+  log.messages.forEach((m, i) => {
+    if (m.by !== '主持人' && ++count % n === 0) ends.push(i + 1);
+  });
+  check(log.recaps.length === 0 || log.recaps.length === ends.length, '小结与轮次不符');
+  log.recaps.forEach((card, index) => {
+    exact(card, 'round after rows');
+    check(
+      card.round === index + 1 &&
+        card.after === ends[index] &&
+        Array.isArray(card.rows) &&
+        card.rows.length === n,
+    );
+    card.rows.forEach((x, i) => {
+      exact(x, 'by idea focus pct delta status locks');
+      check(x.by === alphabet[i] && integer(x.locks, 0, n - 1));
+      const absent = log.messages
+        .slice(ends[index - 1] ?? 0, card.after)
+        .find((y) => y.by === x.by).absent;
+      if (absent) {
+        check(
+          x.idea === ABSENT_IDEA &&
+            x.status === 'absent' &&
+            x.focus === null &&
+            x.pct === null &&
+            x.delta === null,
+        );
+      } else {
+        check(
+          typeof x.idea === 'string' &&
+            x.idea.length <= 35 &&
+            ([EMPTY_IDEA, OMITTED_IDEA].includes(x.idea) || safeClue(x.idea, [], n) === x.idea),
+        );
+        check([...alphabet.slice(0, n)].includes(x.focus) && x.by !== x.focus && integer(x.pct, 0, 100));
+        check(
+          ['normal', 'changed', 'same'].includes(x.status) &&
+            (x.delta === null || (integer(x.pct - x.delta, 0, 100) && integer(x.delta, -100, 100))),
+        );
+      }
+    });
+  });
 }
 
 
@@ -1956,22 +2177,46 @@ const logo = `<div class="logo"><svg width="38" height="38" viewBox="0 0 40 40">
 const tag = (g) => (g.demo ? '<span class="tag coral">演示局</span>' : '');
 const options = (arr, v) =>
   arr.map((x) => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('');
-function recapHTML({ round, spoken, absent, quotes }, colors) {
-  const rows = quotes
-    .map(
-      ({ by, number, quote }) =>
-        `<li><span class="speaker" style="--tint:${palette[colors[alphabet.indexOf(by)] % palette.length]}">${by}</span><bdi>“${esc(quote)}”</bdi><small>#${String(number).padStart(2, '0')}</small></li>`,
-    )
+function recapHTML({ round, rows }, d, host = false) {
+  const lines = rows
+    .map(({ by, idea, focus, pct, delta, status, locks }) => {
+      const change =
+        status === 'changed'
+          ? '改猜'
+          : status === 'same'
+            ? '本轮未变'
+            : delta === null
+              ? ''
+              : delta === 0
+                ? '持平'
+                : (delta > 0 ? '+' : '') + delta + ' 点';
+      // Unrecognized prose stays private. Summarize the submitted numbers instead.
+      if (idea === OMITTED_IDEA) {
+        if (status === 'changed') idea = '我对 ' + focus + ' 的猜测变了。';
+        else if (status === 'same') idea = '这轮我保留了上次的判断。';
+        else if (delta)
+          idea = '我对 ' + focus + ' 的把握从 ' + (pct - delta) + '% 变成了 ' + pct + '%。';
+        else idea = '对 ' + focus + ' 的猜测，我有 ' + pct + '% 的把握。';
+      }
+      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : '缺席';
+      const mark = !locks
+        ? ''
+        : !focus
+          ? '代交 ' + locks + ' 项'
+          : round === d.rounds
+            ? '定稿 ' + locks + ' 项'
+            : '新锁 ' + focus;
+      return `<li>${avatar(d, by)}<b>选手 ${by}</b><bdi>${esc(idea)}</bdi><span class="metrics"><span>${label}</span>${change ? '<small>' + change + '</small>' : ''}${mark ? '<em>' + mark + '</em>' : ''}</span></li>`;
+    })
     .join('');
-  return `<section class="recap" aria-label="第 ${round} 轮小结">
- <div class="recap-heading">
- <span class="recap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M10 3Q10 12 1 12Q10 12 10 22Q10 12 20 12Q10 12 10 3M19 0Q19 5 14 5Q19 5 19 10Q19 5 24 5Q19 5 19 0"/></svg></span>
- <strong>第 ${round} 轮小结</strong><span class="system-label">系统</span>
- <small>${spoken} 人发言${absent ? ' · ' + absent + ' 人缺席' : ''}</small></div>
- ${rows ? '<ul>' + rows + '</ul>' : '<p>本轮没有可回顾的公开发言。</p>'}</section>`;
+  const heading = `<span class="recap-icon" aria-hidden="true">✦</span><strong>第 ${round} 轮 · 选手判断小结</strong><small>个人判断</small>`;
+  const list = '<ul>' + lines + '</ul>';
+  if (host)
+    return `<details open class="recap"><summary class="recap-heading">${heading}</summary>${list}</details>`;
+  return `<section class="recap" aria-label="第 ${round} 轮选手判断小结"><div class="recap-heading">${heading}</div>${list}</section>`;
 }
-function chatHTML(d) {
-  const recaps = roundRecaps(d.messages, d.colors.length);
+function chatHTML(d, host = false) {
+  const recaps = new Map((d.recaps || []).map((card) => [card.after - 1, card]));
   let last = 0;
   return d.messages
     .map((x, i) => {
@@ -1981,7 +2226,7 @@ function chatHTML(d) {
       return (
         sep +
         `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
-        (recaps.has(i) ? recapHTML(recaps.get(i), d.colors) : '')
+        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '')
       );
     })
     .join('');
@@ -1997,7 +2242,7 @@ function analysisHTML(list, p = '') {
 }
 function revealHTML(d) {
   const ls = [...alphabet.slice(0, d.colors.length)];
-  if (d.analysis) return '<h2>赛后分析</h2>' + analysisHTML(d.analysis);
+  if (d.spotlight) return recapHTML(d.spotlight, d);
   if (d.result)
     return (
       '<section class="winner"><small>双人对决</small><h1>' +
@@ -2343,7 +2588,7 @@ function host() {
  <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ <div class="tip"><b>开局前准备</b><p>轮末默认向观众展示筛选后的简短依据，主持台可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -2615,7 +2860,14 @@ function host() {
         locked = Object.values(sim.locks[p]).map((x) => x.model);
       const pool = shuffle(game.pool.filter((x) => x !== person(game, p).name && !locked.includes(x)));
       o.public = lines[sim.turn % lines.length];
-      o.note = '接话节奏很快，暂时据此判断。';
+      o.note = [
+        '接话节奏很快。',
+        '对方连续反问。',
+        '用词很谨慎。',
+        '对方主动接梗。',
+        '语气比较轻松。',
+        '回复很简洁。',
+      ][(sim.turn + sim.round) % 6];
       o.guesses.forEach((x) => {
         x.model = sim.locks[p][x.target]?.model || pool.pop();
         x.confidence = random(81) + 20;
@@ -2701,10 +2953,50 @@ function host() {
     click('play', () => startReplay(publicLog(g, s), false));
     click('rules', () => modal('本局规则', '<p>' + esc(rules(g)) + '</p>'));
   }
+  function recapControls() {
+    $('visibility').textContent = g.hideRecaps ? '显示观众小结' : '隐藏观众小结';
+    $('visibility').classList.toggle('soft', g.hideRecaps);
+    click('visibility', () => {
+      g.hideRecaps = !g.hideRecaps;
+      broadcast = false;
+      save();
+      if (analysis) render(false);
+      else {
+        frame = screenData(g, s);
+        sync();
+        recapControls();
+      }
+      toast(g.hideRecaps ? '已从观众窗口和后续公开导出隐藏小结' : '已显示各轮观众小结');
+    });
+    click('recapPreview', () => {
+      const draft = structuredClone(s),
+        game = { ...g, events: g.events.slice() };
+      const pending = parsed?.reply && $('raw');
+      if (pending)
+        add(game, draft, { type: 'reply', player: s.p, reply: structuredClone(parsed.reply) });
+      const partial = draft.turn % s.ls.length;
+      const cards = roundRecaps(game, draft, true);
+      modal(
+        '观众小结预览',
+        '<p>' +
+          (g.hideRecaps ? '当前已隐藏。' : '轮末自动展示。') +
+          '仅显示匿名短句和判断强度，不公布型号或正误。' +
+          (pending ? '含当前待确认的判断。' : '') +
+          (partial ? '本轮仅预览已有条目。' : '') +
+          '</p>' +
+          (cards
+            .reverse()
+            .map((card) => recapHTML(card, g))
+            .join('') || '<p>还没有选手提交。</p>'),
+      );
+    });
+  }
   function privateView() {
     modal(
       '后台记录 · 仅主持人可见',
-      '<p>真实窗口和每轮判断，请勿录屏。</p>' +
+      '<p>真实窗口和每轮判断，请勿录屏。</p><p>' +
+        (g.orderSeed === undefined ? '旧局 · 保留原排表' : '本局排表种子 · ' + g.orderSeed) +
+        '</p>' +
         s.ls
           .map(
             (p) =>
@@ -2732,7 +3024,16 @@ function host() {
       return `<h2>${g.stage ? '揭晓进度 ' + g.stage + ' / ' + endStage(g) : '等待揭晓'}</h2><p>先公开猜测，再逐个翻牌，最后公开命中与结果。</p>
  ${g.stage < endStage(g) ? btn('advance', !g.stage ? '展示猜测矩阵' : g.stage <= s.ls.length ? '翻开选手 ' + s.ls[g.stage - 1] : g.stage === s.ls.length + 1 ? '公布命中与轮次' : g.duel ? '公布胜负' : '公布排行榜', 'primary full') : btn('analyze', analysis ? '关闭赛后分析' : '赛后分析', 'primary full')}
  <div class="row wrap">${btn('back', '上一步', '', !g.stage ? 'disabled' : '')}${btn('all', '一键揭晓')}${btn('reset', '重新播放')}</div>
- ${analysis ? btn('broadcast', broadcast ? '停止推送分析' : '将分析推送给观众', 'soft full') + '<p>包含每轮私密判断及理由。</p>' : ''}
+ ${
+   analysis
+     ? g.hideRecaps
+       ? '<p>观众小结已隐藏。</p>'
+       : `<label>选手<select id="spotPlayer">${options(s.ls, broadcast?.by)}</select></label><label>轮次<select id="spotRound">${options(
+           Array.from({ length: s.round }, (_, i) => String(i + 1)),
+           String(broadcast?.round),
+         )}</select></label>${btn('broadcast', '预览并展示一条', 'soft full')}${broadcast ? btn('stopSpot', '停止展示', 'full') : ''}<p>完整分析仅在主持台显示。</p>`
+     : ''
+ }
  ${!g.stage ? btn('undo', '撤销最后提交', 'link') : ''}<p>成绩和公开回放可在「导出与备份」中保存。</p>`;
     if (g.paused)
       return (
@@ -2746,7 +3047,7 @@ function host() {
  <label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
  <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
  <div class="preview"><small>将发到群里</small><div id="out"></div></div>
- <details id="secret"><summary>只给主持人看</summary><div id="secretText"></div></details>
+ <details id="secret"><summary>完整判断 · 仅主持人</summary><div id="secretText"></div></details>
  <div id="review"></div>
  ${btn('submit', '确认并下一位　⌃ ↵', 'primary full', 'disabled')}
  <div class="row wrap">${btn('pause', '暂停')}${btn('miss', '本次缺席')}${btn('undo', '撤销', '', g.events.length ? '' : 'disabled')}</div>
@@ -2759,6 +3060,9 @@ function host() {
       preserve = keep && old && old.scrollHeight - y - old.clientHeight > 70 && !g.stage;
     parsed = null;
     manual = false;
+    const closed = new Set(
+      [...document.querySelectorAll('#feed .recap:not([open]) strong')].map((el) => el.textContent),
+    );
     frame = screenData(g, s, broadcast);
     sync();
     if (cleanView) {
@@ -2777,15 +3081,22 @@ function host() {
     root.innerHTML =
       header(
         btn('home', '大厅') +
+          btn('recapPreview', '小结预览') +
+          btn('visibility', g.hideRecaps ? '显示观众小结' : '隐藏观众小结') +
           btn('screen', '观众窗口', 'soft') +
           btn('pure', '纯净全屏', '', 'aria-label="纯净全屏，双击或 Esc 退出"'),
       ) +
       `<div class="board">${side()}<section class="panel center"><div class="room row"><div class="grow">${tag(g)}<b>${esc(g.title)}</b><p>第 ${s.round} / ${g.rounds} 轮　·　${progress}</p></div>
  ${!s.done && !g.aborted ? '<span class="tag">当前选手 ' + s.p + '</span>' : ''}</div>
- <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? revealHTML(analysis ? screenData(g, s, true) : frame) : chatHTML(frame)}</div>
+ <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? (analysis ? '<h2>赛后分析 · 仅主持人</h2>' + analysisHTML(analysisRows(g)) : revealHTML(frame)) : chatHTML(g.hideRecaps ? { ...frame, recaps: roundRecaps(g, s) } : frame, true)}</div>
  ${preserve ? btn('latest', '↓ 有新消息', 'floating') : ''}
  ${!g.aborted && !s.done && !g.paused ? '<div class="compose row"><input id="hostText" placeholder="插入一句公开话题…" aria-label="主持人公告">' + btn('announce', '发送公告') + '</div>' : ''}</section>
  <section class="panel station">${station()}</section></div>`;
+    if (keep)
+      for (const el of document.querySelectorAll('#feed details.recap')) {
+        if (closed.has(el.querySelector('strong').textContent)) el.open = false;
+      }
+    recapControls();
     $('feed').scrollTop = preserve ? y : g.stage ? 0 : $('feed').scrollHeight;
     click('latest', () => {
       $('feed').scrollTop = $('feed').scrollHeight;
@@ -2821,10 +3132,19 @@ function host() {
       render(false);
     });
     click('broadcast', () => {
-      if (broadcast || confirm('向观众展示每轮预测、置信度和私密理由？')) {
-        broadcast = !broadcast;
+      const choice = { round: Number(val('spotRound')), by: val('spotPlayer') };
+      const item = screenData(g, s, choice).spotlight;
+      check(item, '该条目不可展示');
+      modal('确认展示这条匿名小结', recapHTML(item, g) + btn('confirmSpot', '确认展示', 'primary full'));
+      click('confirmSpot', () => {
+        $('modal').remove();
+        broadcast = choice;
         render(false);
-      }
+      });
+    });
+    click('stopSpot', () => {
+      broadcast = false;
+      render(false);
     });
     click('demoRound', () => {
       s = simulate(g, s.ls.length - (s.turn % s.ls.length));
@@ -3052,6 +3372,7 @@ function host() {
       round = messages.at(-1).round;
     frame = {
       ...log,
+      recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),
       messages: messages.filter((x) => !filter || filter === x.by || x.by === '主持人'),
       round,
       stage: 0,

@@ -68,6 +68,7 @@ test('容量、查重、顺序和七档边界', () => {
 });
 test('CADB，增量、插话、重建、重放、撤销', () => {
   const g = make(4);
+  delete g.orderSeed; // Hand-authored legacy schedule
   g.orders[0] = [...'CADB'];
   g.orders[1] = [...'ACBD'];
   const s = state(g);

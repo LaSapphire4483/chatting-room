@@ -1,4 +1,4 @@
-import { roundRecaps } from './recaps.js';
+import { OMITTED_IDEA } from './recaps.js';
 import { alphabet } from './rules.js';
 export const esc = (x) =>
   String(x ?? '')
@@ -39,22 +39,46 @@ export const logo = `<div class="logo"><svg width="38" height="38" viewBox="0 0 
 export const tag = (g) => (g.demo ? '<span class="tag coral">演示局</span>' : '');
 export const options = (arr, v) =>
   arr.map((x) => '<option ' + (x === v ? 'selected' : '') + '>' + esc(x) + '</option>').join('');
-function recapHTML({ round, spoken, absent, quotes }, colors) {
-  const rows = quotes
-    .map(
-      ({ by, number, quote }) =>
-        `<li><span class="speaker" style="--tint:${palette[colors[alphabet.indexOf(by)] % palette.length]}">${by}</span><bdi>“${esc(quote)}”</bdi><small>#${String(number).padStart(2, '0')}</small></li>`,
-    )
+export function recapHTML({ round, rows }, d, host = false) {
+  const lines = rows
+    .map(({ by, idea, focus, pct, delta, status, locks }) => {
+      const change =
+        status === 'changed'
+          ? '改猜'
+          : status === 'same'
+            ? '本轮未变'
+            : delta === null
+              ? ''
+              : delta === 0
+                ? '持平'
+                : (delta > 0 ? '+' : '') + delta + ' 点';
+      // Unrecognized prose stays private. Summarize the submitted numbers instead.
+      if (idea === OMITTED_IDEA) {
+        if (status === 'changed') idea = '我对 ' + focus + ' 的猜测变了。';
+        else if (status === 'same') idea = '这轮我保留了上次的判断。';
+        else if (delta)
+          idea = '我对 ' + focus + ' 的把握从 ' + (pct - delta) + '% 变成了 ' + pct + '%。';
+        else idea = '对 ' + focus + ' 的猜测，我有 ' + pct + '% 的把握。';
+      }
+      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : '缺席';
+      const mark = !locks
+        ? ''
+        : !focus
+          ? '代交 ' + locks + ' 项'
+          : round === d.rounds
+            ? '定稿 ' + locks + ' 项'
+            : '新锁 ' + focus;
+      return `<li>${avatar(d, by)}<b>选手 ${by}</b><bdi>${esc(idea)}</bdi><span class="metrics"><span>${label}</span>${change ? '<small>' + change + '</small>' : ''}${mark ? '<em>' + mark + '</em>' : ''}</span></li>`;
+    })
     .join('');
-  return `<section class="recap" aria-label="第 ${round} 轮小结">
- <div class="recap-heading">
- <span class="recap-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M10 3Q10 12 1 12Q10 12 10 22Q10 12 20 12Q10 12 10 3M19 0Q19 5 14 5Q19 5 19 10Q19 5 24 5Q19 5 19 0"/></svg></span>
- <strong>第 ${round} 轮小结</strong><span class="system-label">系统</span>
- <small>${spoken} 人发言${absent ? ' · ' + absent + ' 人缺席' : ''}</small></div>
- ${rows ? '<ul>' + rows + '</ul>' : '<p>本轮没有可回顾的公开发言。</p>'}</section>`;
+  const heading = `<span class="recap-icon" aria-hidden="true">✦</span><strong>第 ${round} 轮 · 选手判断小结</strong><small>个人判断</small>`;
+  const list = '<ul>' + lines + '</ul>';
+  if (host)
+    return `<details open class="recap"><summary class="recap-heading">${heading}</summary>${list}</details>`;
+  return `<section class="recap" aria-label="第 ${round} 轮选手判断小结"><div class="recap-heading">${heading}</div>${list}</section>`;
 }
-export function chatHTML(d) {
-  const recaps = roundRecaps(d.messages, d.colors.length);
+export function chatHTML(d, host = false) {
+  const recaps = new Map((d.recaps || []).map((card) => [card.after - 1, card]));
   let last = 0;
   return d.messages
     .map((x, i) => {
@@ -64,7 +88,7 @@ export function chatHTML(d) {
       return (
         sep +
         `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
-        (recaps.has(i) ? recapHTML(recaps.get(i), d.colors) : '')
+        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '')
       );
     })
     .join('');
@@ -80,7 +104,7 @@ export function analysisHTML(list, p = '') {
 }
 export function revealHTML(d) {
   const ls = [...alphabet.slice(0, d.colors.length)];
-  if (d.analysis) return '<h2>赛后分析</h2>' + analysisHTML(d.analysis);
+  if (d.spotlight) return recapHTML(d.spotlight, d);
   if (d.result)
     return (
       '<section class="winner"><small>双人对决</small><h1>' +

@@ -49,12 +49,83 @@ export function shuffle(list, rng = random) {
   }
   return a;
 }
+// Private draw seed, separate from the identity, palette, pool and public game code.
+// The seed is for reproducible scheduling only. A duel consumes one random bit per round.
+export function makeOrders(ls, rounds, seed) {
+  const n = ls.length;
+  check(integer(seed, 0, 0xffffffff) && integer(rounds, 3, 30) && integer(n, 2, 26), '排表参数无效');
+  if (n === 2)
+    return Array.from({ length: rounds }, (_, i) => ((seed >>> i) & 1 ? [ls[1], ls[0]] : ls.slice()));
+  // Mulberry32: bounded draws ensure that even an unlucky seed cannot hang a game.
+  let value = seed;
+  function draw(limit) {
+    let t = (value = (value + 0x6d2b79f5) >>> 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return Math.floor((((t ^ (t >>> 14)) >>> 0) / 4294967296) * limit);
+  }
+  const history = [],
+    bias = {},
+    starts = {},
+    ends = {};
+  for (const p of ls) bias[p] = starts[p] = ends[p] = 0;
+  const position = (i) => (2 * i) / (n - 1) - 1;
+  function remember(row) {
+    history.push(row);
+    starts[row[0]]++;
+    ends[row.at(-1)]++;
+    row.forEach((p, i) => (bias[p] += position(i)));
+  }
+  remember(shuffle(ls, draw));
+  while (history.length < rounds) {
+    const prev = history.at(-1),
+      prevKey = prev.join(''),
+      older = history.at(-2)?.join('');
+    const options = new Map();
+    // Swapping the first two seats always satisfies both constraints for n >= 3.
+    // In particular, excluding the previous last speaker also excludes exact reversal.
+    const fallback = prev.slice();
+    [fallback[0], fallback[1]] = [fallback[1], fallback[0]];
+    for (let k = 0; k < 20; k++) {
+      const row = shuffle(ls, draw),
+        key = row.join('');
+      if (row[0] !== prev.at(-1) && key !== prevKey) options.set(key, row);
+    }
+    let best = fallback,
+      min = Infinity;
+    for (const [key, row] of options) {
+      // The dot product favors compensating for cumulative early/late positions.
+      // Random variation and a small repeat penalty keep that preference soft.
+      const cost =
+        row.reduce((v, p, i) => v + bias[p] * position(i), 0) +
+        1.5 * starts[row[0]] +
+        ends[row.at(-1)] +
+        (key === older ? 3 : 0) +
+        draw(8000) / 1000;
+      if (cost < min) {
+        best = row;
+        min = cost;
+      }
+    }
+    remember(best);
+  }
+  return history;
+}
 export const uid = () => crypto.randomUUID();
 export const code = () => uid().slice(0, 8).toUpperCase();
 export const letters = (g) => alphabet.slice(0, g.players.length).split('');
 export const person = (g, p) => g.players[alphabet.indexOf(p)];
 export function create(
-  { slots, title, duel = false, rounds = duel ? 6 : 10, extras = [], draw = false, demo = false },
+  {
+    slots,
+    title,
+    duel = false,
+    rounds = duel ? 6 : 10,
+    extras = [],
+    draw = false,
+    demo = false,
+    orderSeed,
+  },
   rng = random,
 ) {
   check(line(title, 60), '请填写公开局名，限 60 字');
@@ -83,6 +154,7 @@ export function create(
     pool.every((s, i) => s === options[i]) || pool.every((s, i) => s === players[i]?.name);
   for (let attempt = 0; clashes() && attempt < 24; attempt++) pool = shuffle(options, rng);
   while (clashes()) pool.push(pool.shift());
+  orderSeed ??= rng(2 ** 32);
   return {
     version: 1,
     kind: 'host',
@@ -105,7 +177,8 @@ export function create(
         rng,
       ),
     ].slice(0, ls.length),
-    orders: Array.from({ length: rounds }, () => shuffle(ls, rng)),
+    orderSeed,
+    orders: makeOrders(ls, rounds, orderSeed),
     events: [],
     revision: 0,
     paused: false,

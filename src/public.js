@@ -1,3 +1,4 @@
+import { roundRecaps, validateRecaps } from './recaps.js';
 import {
   check,
   integer,
@@ -14,7 +15,8 @@ import { exact, validColors } from './state.js';
 export function publicLog(g, s) {
   return {
     kind: 'public',
-    version: 1,
+    version: 2,
+    recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
     rounds: g.rounds,
@@ -23,10 +25,10 @@ export function publicLog(g, s) {
   };
 }
 export function readPublic(o) {
-  exact(o, 'kind version title demo rounds colors messages');
+  exact(o, 'kind version title demo rounds colors messages' + (o.version === 2 ? ' recaps' : ''));
   check(
     o.kind === 'public' &&
-      o.version === 1 &&
+      [1, 2].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -59,6 +61,7 @@ export function readPublic(o) {
     }
   }
   check(o.messages[0].by === '主持人' && o.messages[0].text === opening);
+  if (o.version === 2) validateRecaps(o);
   return o;
 }
 export function analysisRows(g) {
@@ -82,7 +85,7 @@ export function analysisRows(g) {
       return { player, round: Math.floor(i / g.players.length) + 1, items, note: reply?.note || '' };
     });
 }
-export function screenData(g, s, analyze = false) {
+export function screenData(g, s, spotlight = null) {
   const out = {
     ...publicLog(g, s),
     round: s.round,
@@ -106,7 +109,21 @@ export function screenData(g, s, analyze = false) {
     out.points = rows?.map(({ p, total }) => ({ p, total })) || [];
     if (g.stage === endStage(g)) {
       Object.assign(out, { rows, titles, result });
-      if (analyze) out.analysis = analysisRows(g);
+      if (spotlight && !g.hideRecaps) {
+        const card = out.recaps.find((c) => c.round === spotlight.round);
+        const item = card?.rows.find((x) => x.by === spotlight.by);
+        if (item)
+          return {
+            title: g.title,
+            demo: g.demo,
+            round: card.round,
+            rounds: g.rounds,
+            colors: [...g.colors],
+            current: null,
+            stage: 1,
+            spotlight: { round: card.round, rows: [item] },
+          };
+      }
     }
   }
   return out;

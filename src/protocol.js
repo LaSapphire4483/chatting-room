@@ -60,7 +60,7 @@ export function promptFor(g, s, full = false) {
       : canLock(g, s) && allowed.length
         ? 'lock 填 null 或一个新锁定目标 ' + allowed.join('/') + '，锁定后不可改。'
         : '本次 lock 只能填 null。',
-    '只回复一个 JSON 对象，保留编号和本人字母。仅 public 转发，限 1～200 个可见字符。guesses 填齐其他每人一次，使用候选原名，排除自己，不重复型号，保留已锁定配对。各 confidence 独立填 0～100 整数。note 只写一句可观察线索，最多 120 字或留空，不要写思维过程。',
+    '只回复一个 JSON 对象，保留编号和本人字母。仅 public 转发给其他参赛者，限 1～200 个可见字符。guesses 填齐其他每人一次，使用候选原名，排除自己，不重复型号，保留已锁定配对。各 confidence 独立填 0～100 整数。note 只填一句可供观众观看的行为线索，建议用「选手字母 + 具体行为或语言特点」。不含身份、私密信息或思维过程，最多 120 字，可留空。',
     JSON.stringify(blank(g, s)),
   ]
     .filter(Boolean)

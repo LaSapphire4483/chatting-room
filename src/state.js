@@ -1,5 +1,6 @@
 import {
   opening,
+  makeOrders,
   letters,
   person,
   check,
@@ -146,7 +147,9 @@ export function undo(g) {
 export function restore(g) {
   exact(
     g,
-    'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage',
+    'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage' +
+      (Object.hasOwn(g, 'orderSeed') ? ' orderSeed' : '') +
+      (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : ''),
   );
   check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
   check(
@@ -184,6 +187,14 @@ export function restore(g) {
       ),
     '排表或头像无效',
   );
+  if (Object.hasOwn(g, 'hideRecaps')) check(typeof g.hideRecaps === 'boolean');
+  if (Object.hasOwn(g, 'orderSeed')) {
+    const expected = makeOrders(ls, g.rounds, g.orderSeed);
+    check(
+      expected.every((row, i) => row.join('') === g.orders[i].join('')),
+      '排表与种子不符',
+    );
+  }
   const s = replay(g);
   check(integer(g.stage, 0, s.done ? endStage(g) : 0) && !(s.done && (g.paused || g.aborted)));
   return s;
