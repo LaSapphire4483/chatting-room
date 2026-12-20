@@ -1136,3 +1136,120 @@ details.recap[open] .recap-heading:after {
     padding: 0.2em 0.35em;
   }
 }
+.seat-model {
+  position: relative;
+}
+.seat-model input {
+  padding-right: 35px;
+  min-width: 0;
+}
+.choose-model {
+  position: absolute;
+  right: 2px;
+  padding: 0;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 0;
+  color: #5941e8;
+  font-size: 21px;
+  line-height: 1;
+}
+#modelMenu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid #d1cafc;
+  border-radius: 14px;
+  background: white;
+  box-shadow: 0 8px 30px #24175924;
+  overscroll-behavior: contain;
+}
+#modelMenu button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  text-align: left;
+  padding: 6px 10px;
+}
+#modelMenu .model-label {
+  flex: 1;
+}
+#modelMenu button:hover,
+#modelMenu button:focus,
+#modelMenu [aria-selected='true'] {
+  background: #eeeaff;
+  color: #4631c8;
+  outline-offset: -2px;
+}
+.exposed {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  max-height: 19vh;
+  overflow: auto;
+  background: #f5f1ff;
+  border-bottom: 1px solid #ded6ff;
+  padding: 7px 14px;
+  flex: none;
+}
+.exposed > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.87em;
+  line-height: 1.28;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.exposed small {
+  display: block;
+  color: #67469b;
+}
+.exposed .portrait {
+  width: 2.65em;
+  height: 2.65em;
+}
+.screen .exposed {
+  justify-content: center;
+}
+.screen .msg .portrait {
+  width: 3em;
+  height: 3em;
+}
+.verdict {
+  background: #fff0e7;
+  border: 1px solid #ffdac0;
+  color: #92461f;
+  border-radius: 14px;
+  padding: 0.62em 1em;
+  margin: 0.5em 0;
+  overflow-wrap: anywhere;
+}
+.verdict.hit {
+  background: #e3f9f0;
+  border-color: #b9e5d6;
+  color: #075942;
+}
+.verdict b {
+  margin-right: 0.6em;
+}
+@media (max-width: 650px) {
+  .screen .msg .portrait {
+    width: 40px;
+    height: 40px;
+  }
+  .exposed {
+    font-size: 13px;
+    justify-content: flex-start;
+  }
+  .exposed .portrait {
+    width: 30px;
+    height: 30px;
+  }
+}

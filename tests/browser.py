@@ -285,7 +285,9 @@ with sync_playwright() as w:
  snap(page,'07-capacity')
  page.set_viewport_size({'width':390,'height':844});snap(page,'08-long-mobile')
  page.set_viewport_size({'width':1366,'height':768})
- button('home');button('demo');button('demoRound');button('demoAll');button('all')
+ button('home');button('demo');button('demoRound')
+ assert page.locator('.exposed > span').count()==1 and page.locator('.verdict').count()==1
+ button('demoAll');button('all')
  demo=export('backup');assert json.loads(demo)['demo']
  (out/'demo.json').write_bytes(demo)
  button('home');assert '我的对局 · 6' in page.inner_text('header')

@@ -1,5 +1,5 @@
 import { OMITTED_IDEA } from './recaps.js';
-import { alphabet } from './rules.js';
+import { alphabet, callText, publicNames } from './rules.js';
 export const esc = (x) =>
   String(x ?? '')
     .replaceAll('&', '&amp;')
@@ -60,7 +60,7 @@ export function recapHTML({ round, rows }, d, host = false) {
           idea = '我对 ' + focus + ' 的把握从 ' + (pct - delta) + '% 变成了 ' + pct + '%。';
         else idea = '对 ' + focus + ' 的猜测，我有 ' + pct + '% 的把握。';
       }
-      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : '缺席';
+      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : status === 'chat' ? '陪聊' : '缺席';
       const mark = !locks
         ? ''
         : !focus
@@ -77,7 +77,32 @@ export function recapHTML({ round, rows }, d, host = false) {
     return `<details open class="recap"><summary class="recap-heading">${heading}</summary>${list}</details>`;
   return `<section class="recap" aria-label="第 ${round} 轮选手判断小结"><div class="recap-heading">${heading}</div>${list}</section>`;
 }
+export function exposedBar(d) {
+  if (!d.calls?.length || d.stage) return '';
+  const known = new Map(d.calls.map((c) => [c.shown, c]));
+  return (
+    '<div class="exposed" aria-label="明牌选手">' +
+    [...known.values()]
+      .map(
+        (c) =>
+          '<span>' +
+          portrait(c.name) +
+          '<span><b>' +
+          c.shown +
+          ' · ' +
+          esc(c.name) +
+          '</b><small>' +
+          (c.rank ? '第 ' + c.rank + ' 名 · 陪聊' : '明牌 · 错 1 次') +
+          '</small></span></span>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
 export function chatHTML(d, host = false) {
+  const calls = d.calls || [];
+  const shown = new Map();
+  let cursor = 0;
   const recaps = new Map((d.recaps || []).map((card) => [card.after - 1, card]));
   let last = 0;
   return d.messages
@@ -85,9 +110,23 @@ export function chatHTML(d, host = false) {
       const sep = x.round !== last ? '<div class="sep">第 ' + x.round + ' 轮</div>' : '';
       last = x.round;
       if (x.by === '主持人') return sep + '<div class="notice"><b>主持人</b> ' + esc(x.text) + '</div>';
+      const number = x.number ?? i + 1;
+      while (calls[cursor]?.after < number) {
+        const c = calls[cursor++];
+        shown.set(c.shown, c);
+      }
+      const known = shown.get(x.by),
+        call = calls[cursor]?.after === number ? calls[cursor] : null;
       return (
         sep +
-        `<div class="msg">${avatar(d, x.by)}<div><strong>选手 ${x.by}</strong> <small>#${String(i + 1).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
+        `<div class="msg">${known ? portrait(known.name) : avatar(d, x.by)}<div><strong>选手 ${x.by}${known ? ' · ' + esc(known.name) + (known.rank ? ' · 陪聊' : ' · 明牌') : ''}</strong> <small>#${String(number).padStart(2, '0')}</small><div class="bubble ${x.absent ? 'miss' : ''}">${esc(x.text).replace(/@(?:选手\s*)?[A-Z]/g, (m) => '<mark>' + m + '</mark>')}</div></div></div>` +
+        (call
+          ? '<div class="verdict ' +
+            (call.hit ? 'hit' : 'missed') +
+            '"><b>主动揭露</b> ' +
+            esc(callText(call)) +
+            '</div>'
+          : '') +
         (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '')
       );
     })
@@ -128,8 +167,8 @@ export function revealHTML(d) {
    .map(
      (
        x,
-     ) => `<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b></summary>
- 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
+     ) => `<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b>${x.fixed ? ' · 出局定名次' : ''}</summary>
+ 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.penalty ? ' · 揭露 ' + x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
  <p>${d.cells
    .filter((c) => c.from === x.p)
    .map((c) =>
@@ -156,8 +195,10 @@ export function revealHTML(d) {
  <p>${x.awards.map((a) => a.join(' ')).join('，') || '无奖励'}</p></details>`,
    )
    .join('')}`;
+  const known = publicNames(d.calls || []);
+  const faces = ls.map((p, i) => d.cards[i] || known[p]);
   return `<h2>${d.cells ? '命中与锁定轮次' : d.stage === 1 ? '最终猜测矩阵' : '身份揭晓 · ' + d.cards.length + ' / ' + ls.length}</h2>
- <div class="cards">${ls.map((p, i) => `<div class="${d.cards[i] ? 'flipped' : ''}">${d.cards[i] ? portrait(d.cards[i]) : avatar(d, p)}<b>选手 ${p}</b>${d.cards[i] ? modelLabel(d.cards[i]) : '<span class="model-label">？</span>'}${d.points?.length ? '<b>' + d.points[i].total + ' 分</b>' : ''}</div>`).join('')}</div>
+ <div class="cards">${ls.map((p, i) => `<div class="${faces[i] ? 'flipped' : ''}">${faces[i] ? portrait(faces[i]) : avatar(d, p)}<b>选手 ${p}</b>${faces[i] ? modelLabel(faces[i]) : '<span class="model-label">？</span>'}${d.points?.length ? '<b>' + d.points[i].total + ' 分</b>' : ''}</div>`).join('')}</div>
  <p>行是猜测者，列是被猜的选手。</p>
  <div class="table"><table><thead><tr><th>猜 ↓</th>${ls.map((x) => '<th>' + x + '</th>').join('')}</tr></thead><tbody>${ls
    .map(
@@ -200,6 +241,6 @@ export function paintScreen(d) {
     y = old?.scrollTop;
   $('app').innerHTML =
     `<div class="screen"><header>${logo}<div class="grow">${tag(d)} ${esc(d.title)}</div><b>第 ${d.round} / ${d.rounds} 轮</b>${d.current ? '<b class="next">' + avatar(d, d.current) + ' 选手 ' + d.current + ' 发言中</b>' : ''}</header>
- <div id="feed" data-stage="${d.stage}" class="${d.stage ? 'reveal' : 'flow'}">${d.stage ? revealHTML(d) : chatHTML(d)}</div></div>`;
+ ${exposedBar(d)}<div id="feed" data-stage="${d.stage}" class="${d.stage ? 'reveal' : 'flow'}">${d.stage ? revealHTML(d) : chatHTML(d)}</div></div>`;
   $('feed').scrollTop = keep ? y : d.stage ? 0 : $('feed').scrollHeight;
 }

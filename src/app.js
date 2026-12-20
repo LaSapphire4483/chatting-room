@@ -176,6 +176,81 @@ function host() {
     const badge = portraitMatch(name).badge;
     return name.trim() ? portrait(name) + (badge ? '<small>' + badge + '</small>' : '') : '';
   }
+  function modelMenu(i, slots) {
+    const input = $('name' + i),
+      trigger = $('choose' + i);
+    const menu = document.createElement('div');
+    menu.id = 'modelMenu';
+    menu.setAttribute('popover', 'auto');
+    menu.setAttribute('role', 'listbox');
+    menu.setAttribute('aria-label', '选择参赛型号');
+    const names = artSource.images.map((x) => x.name);
+    menu.innerHTML = names
+      .map((name, j) => {
+        const used = slots.findIndex((x, k) => k !== i && x.enabled && clean(x.name) === clean(name));
+        return (
+          '<button role="option" aria-selected="' +
+          (clean(input.value) === clean(name)) +
+          '" type="button" data-model="' +
+          j +
+          '">' +
+          portrait(name) +
+          modelLabel(name) +
+          (used < 0 ? '' : '<small>席位 ' + (used + 1) + '</small>') +
+          '</button>'
+        );
+      })
+      .join('');
+    root.append(menu);
+    trigger.setAttribute('aria-expanded', 'true');
+    const close = () => {
+      if (menu.matches(':popover-open')) menu.hidePopover();
+      menu.remove();
+      trigger.setAttribute('aria-expanded', 'false');
+    };
+    menu.ontoggle = (e) => {
+      if (e.newState === 'closed' && menu.isConnected) close();
+    };
+    const bounds = input.closest('.seat-model').getBoundingClientRect();
+    const below = innerHeight - bounds.bottom - 10,
+      above = bounds.top - 10,
+      up = below < 258 && above > below;
+    const width = Math.min(innerWidth - 20, Math.max(285, bounds.width));
+    Object.assign(menu.style, {
+      width: width + 'px',
+      left: Math.max(10, Math.min(bounds.left, innerWidth - width - 10)) + 'px',
+      maxHeight: Math.min(346, Math.max(96, up ? above : below)) + 'px',
+      [up ? 'bottom' : 'top']: (up ? innerHeight - bounds.top + 4 : bounds.bottom + 4) + 'px',
+    });
+    const buttons = [...menu.querySelectorAll('button')];
+    buttons.forEach(
+      (b, j) =>
+        (b.onclick = () => {
+          input.value = names[j];
+          input.dispatchEvent(new Event('input'));
+          close();
+          input.focus();
+        }),
+    );
+    menu.onkeydown = (e) => {
+      if (e.key === 'Escape' || e.key === 'Tab') {
+        close();
+        trigger.focus();
+        return;
+      }
+      if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+        e.preventDefault();
+        buttons[
+          (buttons.indexOf(document.activeElement) + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) %
+            buttons.length
+        ].focus();
+      }
+    };
+    menu.showPopover();
+    const selected = menu.querySelector('[aria-selected=true]') || buttons[0];
+    selected.focus({ preventScroll: true });
+    menu.scrollTop = Math.max(0, selected.offsetTop - menu.clientHeight / 2);
+  }
   function lobby() {
     $('toast')?.remove();
     mode = 'lobby';
@@ -187,7 +262,7 @@ function host() {
     const d = db.draft;
     const seat = (x, i) => `<div class="seat ${x.enabled ? 'enabled' : ''}">
  <label><input type="checkbox" id="on${i}" ${x.enabled ? 'checked' : ''}> ${String(i + 1).padStart(2, '0')}</label>
- <div class="seat-model"><span class="mini-face" id="face${i}">${seatIcon(x.name)}</span><input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="模型名称与版本" maxlength="100" value="${esc(x.name)}"></div>
+ <div class="seat-model"><span class="mini-face" id="face${i}">${seatIcon(x.name)}</span><input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="选择或输入型号" maxlength="100" value="${esc(x.name)}">${btn('choose' + i, '⌄', 'choose-model', 'aria-label="席位 ' + (i + 1) + ' 选择头像与型号" aria-haspopup="listbox" aria-expanded="false"')}</div>
  <input id="memo${i}" aria-label="席位 ${i + 1} 备注" placeholder="窗口备注 · 仅主持人" maxlength="160" value="${esc(x.memo)}">
  ${btn('clear' + i, '×', 'icon', 'aria-label="清空席位 ' + (i + 1) + '"')}</div>`;
     root.innerHTML =
@@ -210,7 +285,7 @@ function host() {
  <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>轮末默认向观众展示筛选后的简短依据，主持台可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中对手明牌出局，猜错自己明牌并扣分，错两次出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -234,6 +309,23 @@ function host() {
     summary();
     $('reserve').ontoggle = () => (reserve = $('reserve').open);
     d.slots.forEach((x, i) => {
+      const showModels = () => {
+        const prev = $('modelMenu');
+        if (prev) {
+          prev.remove();
+          document
+            .querySelectorAll('.choose-model')
+            .forEach((b) => b.setAttribute('aria-expanded', 'false'));
+        }
+        modelMenu(i, d.slots);
+      };
+      click('choose' + i, showModels);
+      $('name' + i).onkeydown = (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          showModels();
+        }
+      };
       for (const k of ['on', 'name', 'memo']) {
         const el = $(k + i);
         el.oninput = () => {
@@ -494,7 +586,11 @@ function host() {
         x.model = sim.locks[p][x.target]?.model || pool.pop();
         x.confidence = random(81) + 20;
       });
-      if (canLock(game, sim) && sim.round % 2 === 0)
+      // The sample takes one public risk on its own predictions. It never
+      // consults another player's identity to pick a winning target.
+      if (game.challenge && sim.round === 2 && !sim.calls.length && o.guesses.length)
+        o.expose = o.guesses.reduce((a, b) => (b.confidence > a.confidence ? b : a)).target;
+      else if (canLock(game, sim) && sim.round % 2 === 0)
         o.lock = o.guesses.find((x) => !sim.locks[p][x.target])?.target || null;
       add(game, sim, { type: 'reply', player: p, reply: o });
     }
@@ -666,7 +762,7 @@ function host() {
     const me = person(g, s.p);
     return `<div class="who row">${avatar(g, s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(me.name)}</h3>${esc(me.memo)}</div></div>
  ${btn('copy', '复制给选手 ' + s.p + '　↗', 'primary full')}<div class="row wrap">${btn('rebuild', '重建当前选手上下文', 'link')}${btn('fix', '复制纠正请求', 'link')}</div>
- <label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
+ ${g.challenge && s.calls.length && eliminated(s.calls, s.p) ? '<p>已出局 · 继续聊天，无需填写猜测。</p>' : ''}<label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
  <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
  <div class="preview"><small>将发到群里</small><div id="out"></div></div>
  <details id="secret"><summary>完整判断 · 仅主持人</summary><div id="secretText"></div></details>
@@ -710,7 +806,7 @@ function host() {
       ) +
       `<div class="board">${side()}<section class="panel center"><div class="room row"><div class="grow">${tag(g)}<b>${esc(g.title)}</b><p>第 ${s.round} / ${g.rounds} 轮　·　${progress}</p></div>
  ${!s.done && !g.aborted ? '<span class="tag">当前选手 ' + s.p + '</span>' : ''}</div>
- <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? (analysis ? '<h2>赛后分析 · 仅主持人</h2>' + analysisHTML(analysisRows(g)) : revealHTML(frame)) : chatHTML(g.hideRecaps ? { ...frame, recaps: roundRecaps(g, s) } : frame, true)}</div>
+ ${exposedBar(frame)}<div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? (analysis ? '<h2>赛后分析 · 仅主持人</h2>' + analysisHTML(analysisRows(g)) : revealHTML(frame)) : chatHTML(g.hideRecaps ? { ...frame, recaps: roundRecaps(g, s) } : frame, true)}</div>
  ${preserve ? btn('latest', '↓ 有新消息', 'floating') : ''}
  ${!g.aborted && !s.done && !g.paused ? '<div class="compose row"><input id="hostText" placeholder="插入一句公开话题…" aria-label="主持人公告">' + btn('announce', '发送公告') + '</div>' : ''}</section>
  <section class="panel station">${station()}</section></div>`;
@@ -892,11 +988,29 @@ function host() {
           esc(o.note) +
           '</p>',
       );
+      if (o.expose) {
+        const guess = o.guesses.find((x) => x.target === o.expose);
+        set(
+          'status',
+          '<div class="verdict">主动揭露 · ' +
+            o.expose +
+            ' → ' +
+            esc(guess.model) +
+            '<br>猜错扣 ' +
+            -price(Math.max(2, s.round), g.rounds)[1] +
+            ' 分并明牌，累计两次出局。</div>',
+        );
+        result.manual = true;
+      }
       if (result.manual) {
         $('secret').open = true;
         set(
           'review',
-          '<label><input id="approve" type="checkbox"> 已核对选手 ' + s.p + '、编号和全部字段</label>',
+          '<label><input id="approve" type="checkbox"> 已核对选手 ' +
+            s.p +
+            '、编号和全部字段' +
+            (o.expose ? '，确认公开揭露' : '') +
+            '</label>',
         );
         $('approve').onchange = () => ($('submit').disabled = !$('approve').checked);
       } else $('submit').disabled = false;
@@ -941,6 +1055,7 @@ function host() {
       if (Array.isArray(x.guesses))
         o.guesses = o.guesses.map((y) => x.guesses.find((z) => z?.target === y.target) || y);
       o.lock = x.lock;
+      if (g.challenge) o.expose = x.expose ?? null;
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
     }
@@ -951,7 +1066,8 @@ function host() {
  <label>公开发言<textarea id="pub">${esc(o.public)}</textarea></label>
  <p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>
  ${o.guesses.map((x) => `<div class="row guess-choice"><b>${x.target}</b><button type="button" aria-label="选择候选型号" id="pick${x.target}"></button><select aria-label="猜测 ${x.target}" id="m${x.target}">${options(['', ...names], x.model)}</select><input aria-label="置信度 ${x.target}" type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</div>`).join('')}
- <label>锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
+ <label>秘密锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
+ ${g.challenge && o.guesses.length ? '<label>主动揭露 · 会公开目标和猜测的型号<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。猜错扣分并明牌。</p>' : ''}
  <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
     );
     for (const { target } of o.guesses) {
@@ -967,6 +1083,7 @@ function host() {
       const r = blank(g, s);
       r.public = val('pub');
       r.note = val('note');
+      if ($('expose')) r.expose = val('expose') === '不揭露' ? null : val('expose');
       r.lock = val('lock') === '无' ? null : val('lock');
       r.guesses.forEach((x) => {
         x.model = val('m' + x.target);
@@ -994,8 +1111,13 @@ function host() {
       round = messages.at(-1).round;
     frame = {
       ...log,
+      calls: (log.calls || []).filter((c) => c.after <= index),
       recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),
-      messages: messages.filter((x) => !filter || filter === x.by || x.by === '主持人'),
+      messages: filter
+        ? messages
+            .map((m, i) => ({ ...m, number: i + 1 }))
+            .filter((m) => filter === m.by || m.by === '主持人')
+        : messages,
       round,
       stage: 0,
       current: null,
@@ -1012,7 +1134,7 @@ function host() {
             .sort((a, b) => b.confidence - a.confidence)
         : [];
     root.innerHTML = `<header>${logo}<b class="grow">只读 · 公开回放</b>${btn('screen', '观众窗口')}${btn('pure', '纯净全屏')}${btn('leave', '退出回放')}</header>
- <section class="panel replay"><div class="room"><b>${tag(log)}${esc(log.title)}　·　第 ${round} 轮</b></div><div id="feed" class="flow">${chatHTML(frame)}</div><div class="transport">
+ <section class="panel replay"><div class="room"><b>${tag(log)}${esc(log.title)}　·　第 ${round} 轮</b></div>${exposedBar(frame)}<div id="feed" class="flow">${chatHTML(frame)}</div><div class="transport">
  <input aria-label="消息时间轴" type="range" min="1" max="${log.messages.length}" value="${index}" id="seek">
  <div class="row wrap">${btn('prev', '上一条')}${btn('toggle', timer ? '暂停' : '播放', 'primary')}${btn('next', '下一条')} <small>${index} / ${log.messages.length}</small>
  <select id="speed" aria-label="倍速">${options(['0.5×', '1×', '2×', '4×'], speed + '×')}</select>

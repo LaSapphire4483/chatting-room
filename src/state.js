@@ -1,6 +1,9 @@
 import {
   opening,
   makeOrders,
+  makeCall,
+  eliminated,
+  publicNames,
   letters,
   person,
   check,
@@ -17,7 +20,19 @@ export function state(g) {
     last = {},
     read = {};
   const chat = [{ round: 1, by: '主持人', text: opening }];
-  return { ls, locks, last, read, chat, turn: 0, done: false, round: 1, position: 1, p: g.orders[0][0] };
+  return {
+    ls,
+    locks,
+    last,
+    read,
+    chat,
+    calls: [],
+    turn: 0,
+    done: false,
+    round: 1,
+    position: 1,
+    p: g.orders[0][0],
+  };
 }
 export const turnId = (g, s) =>
   g.code +
@@ -36,13 +51,27 @@ export function exact(o, keys) {
   for (const k of Object.keys(o)) check(all.includes(k), '未知字段 ' + k);
   for (const k of all) check(Object.hasOwn(o, k), '缺少字段 ' + k);
 }
+export function guessTargets(s) {
+  if (eliminated(s.calls, s.p)) return [];
+  const known = publicNames(s.calls);
+  return s.ls.filter((p) => p !== s.p && !known[p]);
+}
 export function validate(g, s, o) {
-  exact(o, 'turnId player public guesses lock note');
+  exact(
+    o,
+    'turnId player public guesses lock note' +
+      (g.challenge && Object.hasOwn(o, 'expose') ? ' expose' : ''),
+  );
+  const eligible = guessTargets(s);
+  if (g.challenge && Object.hasOwn(o, 'expose') && o.expose !== null) {
+    check(eligible.includes(o.expose), '只能揭露尚未明牌的对手，出局后不能揭露');
+    check(o.lock === null, '主动揭露和秘密锁定只能选一个');
+  }
   check(o.player === s.p, '选手不符，请切回正确窗口');
   check(o.turnId === turnId(g, s), '编号过期或不符，请重新复制');
   check(validText(o.public, 200), '公开发言应为 1～200 字，不可含隐藏控制符');
   check(
-    !/秘密判断|私下判断|秘密猜测|私有判断|(?:guesses|note|lock|turnId|confidence|私密|锁定|置信度|理由)\s*[：:]|["“](?:guesses|note|lock|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(
+    !/秘密判断|私下判断|秘密猜测|私有判断|(?:guesses|note|lock|expose|turnId|confidence|私密|锁定|置信度|理由)\s*[：:]|["“](?:guesses|note|lock|expose|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(
       o.public,
     ),
     '疑似含私密段或 JSON，请校正公开字段',
@@ -54,7 +83,7 @@ export function validate(g, s, o) {
   const guesses = o.guesses.map((x) => {
     exact(x, 'target model confidence');
     const { target, confidence } = x;
-    check(s.ls.includes(target) && target !== s.p, '目标无效或自猜');
+    check(eligible.includes(target), '目标无效、自猜、已明牌或已出局');
     check(!targets.has(target), target + ' 目标重复');
     targets.add(target);
     const model = typeof x.model === 'string' && g.pool.find((y) => clean(y) === clean(x.model));
@@ -65,7 +94,7 @@ export function validate(g, s, o) {
     check(!s.locks[s.p][target] || s.locks[s.p][target].model === model, target + ' 已锁定，不可更改');
     return { target, model, confidence };
   });
-  for (const p of s.ls) check(p === s.p || targets.has(p), '漏猜选手 ' + p);
+  for (const p of eligible) check(targets.has(p), '漏猜选手 ' + p);
   if (o.lock !== null) {
     check(canLock(g, s), '本轮 lock 必须为 null');
     check(targets.has(o.lock) && !s.locks[s.p][o.lock], '锁定目标错误或已经锁定');
@@ -93,8 +122,9 @@ export function apply(g, s, e) {
     s.last[p] = o;
     s.read[p] = s.chat.length;
   }
-  for (const target of ls) {
-    if (target === p || s.locks[p][target]) continue;
+  if (!absent && o.expose) s.calls.push(makeCall(g, s.calls, o, s.chat.length, round));
+  for (const target of guessTargets(s)) {
+    if (s.locks[p][target] || (!absent && o.expose === target)) continue;
     if (round === g.rounds || (!absent && o.lock === target)) {
       const guess = o?.guesses.find((x) => x.target === target);
       s.locks[p][target] = {
@@ -149,7 +179,8 @@ export function restore(g) {
     g,
     'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage' +
       (Object.hasOwn(g, 'orderSeed') ? ' orderSeed' : '') +
-      (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : ''),
+      (Object.hasOwn(g, 'hideRecaps') ? ' hideRecaps' : '') +
+      (Object.hasOwn(g, 'challenge') ? ' challenge' : ''),
   );
   check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
   check(
@@ -158,6 +189,7 @@ export function restore(g) {
       typeof g.code === 'string' &&
       /^[A-F0-9]{8}$/.test(g.code),
   );
+  if (Object.hasOwn(g, 'challenge')) check(g.challenge === true && !g.duel);
   check([g.duel, g.demo, g.paused, g.aborted].every((b) => typeof b === 'boolean'));
   check(line(g.title, 60) && integer(g.rounds, 3, 30) && integer(g.revision, 0, 10000000));
   check(

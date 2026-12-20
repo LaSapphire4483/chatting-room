@@ -158,6 +158,7 @@ export function create(
   return {
     version: 1,
     kind: 'host',
+    ...(!duel ? { challenge: true } : {}),
     rules: 'v1',
     id: uid(),
     code: code(),
@@ -198,11 +199,58 @@ export function price(r, R) {
     [4, -1],
   ][k];
 }
+// Only a deliberate expose action produces a public call. A miss discloses
+// the caller, never the target's real model. Calls are derived, never trusted
+// as host input, and index the public message immediately preceding them.
+export function makeCall(g, calls, reply, after, round) {
+  const by = reply.player,
+    target = reply.expose;
+  const guess = reply.guesses.find((x) => x.target === target).model;
+  const hit = guess === person(g, target).name;
+  const shown = hit ? target : by;
+  const strikes = hit ? 0 : calls.filter((c) => !c.hit && c.by === by).length + 1;
+  const rank = hit || strikes === 2 ? g.players.length - calls.filter((c) => c.rank).length : null;
+  const cost = hit ? 0 : price(Math.max(2, round), g.rounds)[1];
+  return { after, by, target, guess, hit, shown, name: person(g, shown).name, strikes, rank, cost };
+}
+export function callHistory(g) {
+  const calls = [];
+  let turn = 0;
+  for (const [i, e] of g.events.entries()) {
+    if (e.type === 'host') continue;
+    if (e.reply?.expose)
+      calls.push(makeCall(g, calls, e.reply, i + 2, 1 + Math.floor(turn / g.players.length)));
+    turn++;
+  }
+  return calls;
+}
+export const eliminated = (calls, p) => calls.some((c) => c.shown === p && c.rank !== null);
+export const publicNames = (calls) => Object.fromEntries(calls.map((c) => [c.shown, c.name]));
+export function callText(c) {
+  return (
+    '选手 ' +
+    c.by +
+    ' 揭露 ' +
+    c.target +
+    ' 为 ' +
+    c.guess +
+    ' · ' +
+    (c.hit ? '猜中！' : '猜错，扣 ' + -c.cost + ' 分，累计 ' + c.strikes + ' 次。') +
+    '选手 ' +
+    c.shown +
+    ' 明牌 · ' +
+    c.name +
+    (c.rank ? ' · 第 ' + c.rank + ' 名，出局后继续发言' : ' · 继续参赛')
+  );
+}
 export function rules(g) {
   if (g.duel)
     return '候选池含两位真身，其余为干扰。第 1 轮起可正式锁定对手。本轮双方都发言后才判定。单方锁定猜对则胜，猜错则负。双方锁定一对一错则正确者胜，同对或同错平局。都未锁定则继续，末轮自动定稿。';
   const m = g.players.length - 1;
   return (
+    (g.challenge
+      ? '每次发言可主动揭露一名未明牌的对手，或不揭露。猜中使对手明牌出局，出局顺序从最后一名倒排。猜错按当轮错误分扣分（首轮扣5），自己明牌，累计两次猜错出局。明牌不可再被揭露。出局继续公开聊天，无需再猜。主动揭露和秘密锁定二选一，揭露本身不额外加分。明牌前已锁定的分数保留，之后不再给明牌目标计新分。仍在场的选手按积分排名。'
+      : '') +
     '每个型号对应一人。首轮不可锁，第 2 轮起每轮可锁一项，锁后不可改，最后一轮自动锁定剩余项。识别分（轮次 正确/错误）' +
     Array.from(
       { length: g.rounds - 1 },
@@ -210,7 +258,9 @@ export function rules(g) {
     ).join('，') +
     '。每位对手猜错你 +3，未答按末轮错误计且不算隐藏。无人识破且都有答案 +5，全员识破 −3。全局最早正确轮（含末轮）答对者均得火眼金睛 +2。全猜对得全知者 +5，至少 ' +
     Math.max(2, Math.ceil(m / 2)) +
-    ' 人把你猜成同一错误型号得千面者 +3，同时全知且无人识破得完美犯罪 +5。各奖励一次，可叠加。总分高者胜，同分比正确数、正确平均锁定轮更早、隐藏成功数，再同则并列。置信度不计分。'
+    ' 人把你猜成同一错误型号得千面者 +3，同时全知且无人识破得完美犯罪 +5。各奖励一次，可叠加。' +
+    (g.challenge ? '未出局选手中，' : '') +
+    '总分高者胜，同分比正确数、正确平均锁定轮更早、隐藏成功数，再同则并列。置信度不计分。'
   );
 }
 export const endStage = (g) => g.players.length + 3;
@@ -228,6 +278,7 @@ export function settle(g, locks) {
         winners.length === 2 && winners[0] !== winners[1] ? '平局' : '选手 ' + winners[0] + ' 获胜',
     };
   }
+  const calls = g.challenge ? callHistory(g) : [];
   const earliest = Math.min(...cells.filter((x) => x.hit).map((x) => x.round));
   const rows = ls.map((p) => {
     const mine = cells.filter((x) => x.from === p),
@@ -250,6 +301,8 @@ export function settle(g, locks) {
     )
       awards.push(['千面者', 3]);
     if (count === m && hides === m) awards.push(['完美犯罪', 5]);
+    const penalty = calls.filter((c) => c.by === p).reduce((v, c) => v + c.cost, 0);
+    const fixed = calls.find((c) => c.shown === p && c.rank)?.rank;
     const bonus = awards.reduce((s, x) => s + x[1], 0);
     return {
       p,
@@ -260,12 +313,15 @@ export function settle(g, locks) {
       hide: 3 * hides,
       awards,
       bonus,
-      total: detect + 3 * hides + bonus,
+      ...(g.challenge ? { penalty, fixed: fixed ?? null } : {}),
+      total: detect + 3 * hides + bonus + penalty,
     };
   });
   const compare = (a, b) => b.total - a.total || b.count - a.count || a.avg - b.avg || b.hides - a.hides;
-  rows.sort(compare);
-  rows.forEach((r, i) => (r.rank = i && !compare(r, rows[i - 1]) ? rows[i - 1].rank : i + 1));
+  rows.sort((a, b) => (a.fixed || 0) - (b.fixed || 0) || compare(a, b));
+  rows.forEach(
+    (r, i) => (r.rank = r.fixed ?? (i && !compare(r, rows[i - 1]) ? rows[i - 1].rank : i + 1)),
+  );
   const top = (a, key) => a.filter((x) => x[key] === Math.max(...a.map((y) => y[key])));
   const pairs = [];
   for (const x of cells.filter((x) => x.hit && x.from < x.target)) {

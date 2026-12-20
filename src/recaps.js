@@ -5,6 +5,7 @@ import { exact } from './state.js';
 // forward an arbitrary note, a guessed model or the host-side reply object.
 const EMPTY_IDEA = '没有填写简短依据。';
 export const OMITTED_IDEA = '判断已提交，依据未展示。';
+const CHAT_IDEA = '本轮只参与聊天。';
 const ABSENT_IDEA = '本轮缺席，未提交判断。';
 // A closed vocabulary, matched as a whole clause. No arbitrary suffixes,
 // quoted names or free-form objects may cross the audience boundary.
@@ -55,10 +56,14 @@ export function roundRecaps(g, s, preview = false) {
     const { player: by, reply } = event;
     const added = Object.values(s.locks[by]).filter((x) => x.round === round && x.source !== '未答');
     const old = prior.get(by);
-    const idea = reply ? safeClue(reply.note, blocked, n) : ABSENT_IDEA;
+    const idea = !reply
+      ? ABSENT_IDEA
+      : reply.guesses.length
+        ? safeClue(reply.note, blocked, n)
+        : CHAT_IDEA;
     const mentioned = idea.slice(0, -1).match(observation)?.[1];
     const pick =
-      reply &&
+      reply?.guesses.length &&
       (reply.guesses.find((x) => x.target === (reply.lock || mentioned)) ||
         reply.guesses.reduce((a, b) => (b.confidence > a.confidence ? b : a)));
     const previous = pick && old?.guesses.find((x) => x.target === pick.target);
@@ -79,7 +84,7 @@ export function roundRecaps(g, s, preview = false) {
       focus: pick?.target ?? null,
       pct: pick?.confidence ?? null,
       delta,
-      status: !reply ? 'absent' : changed ? 'changed' : same ? 'same' : 'normal',
+      status: !reply ? 'absent' : !pick ? 'chat' : changed ? 'changed' : same ? 'same' : 'normal',
       locks: added.length,
     });
     if (reply) prior.set(by, reply);
@@ -127,6 +132,15 @@ export function validateRecaps(log) {
             x.focus === null &&
             x.pct === null &&
             x.delta === null,
+        );
+      } else if (x.status === 'chat') {
+        check(
+          log.version === 3 &&
+            x.idea === CHAT_IDEA &&
+            x.focus === null &&
+            x.pct === null &&
+            x.delta === null &&
+            !x.locks,
         );
       } else {
         check(

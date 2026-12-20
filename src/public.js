@@ -15,7 +15,23 @@ import { exact, validColors } from './state.js';
 export function publicLog(g, s) {
   return {
     kind: 'public',
-    version: 2,
+    version: s.calls.length ? 3 : 2,
+    ...(s.calls.length
+      ? {
+          calls: s.calls.map(({ after, by, target, guess, hit, shown, name, strikes, rank, cost }) => ({
+            after,
+            by,
+            target,
+            guess,
+            hit,
+            shown,
+            name,
+            strikes,
+            rank,
+            cost,
+          })),
+        }
+      : {}),
     recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
@@ -25,10 +41,15 @@ export function publicLog(g, s) {
   };
 }
 export function readPublic(o) {
-  exact(o, 'kind version title demo rounds colors messages' + (o.version === 2 ? ' recaps' : ''));
+  exact(
+    o,
+    'kind version title demo rounds colors messages' +
+      (o.version >= 2 ? ' recaps' : '') +
+      (o.version === 3 ? ' calls' : ''),
+  );
   check(
     o.kind === 'public' &&
-      [1, 2].includes(o.version) &&
+      [1, 2, 3].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -61,7 +82,33 @@ export function readPublic(o) {
     }
   }
   check(o.messages[0].by === '主持人' && o.messages[0].text === opening);
-  if (o.version === 2) validateRecaps(o);
+  if (o.version === 3) {
+    check(n >= 3 && Array.isArray(o.calls) && integer(o.calls.length, 1, n * 2));
+    const known = new Map(),
+      out = new Set(),
+      ls = [...alphabet.slice(0, n)];
+    let after = 1;
+    for (const c of o.calls) {
+      exact(c, 'after by target guess hit shown name strikes rank cost');
+      check(integer(c.after, after + 1, o.messages.length));
+      after = c.after;
+      const m = o.messages[after - 1];
+      check(
+        m.by === c.by && !m.absent && ls.includes(c.by) && ls.includes(c.target) && c.by !== c.target,
+      );
+      check(!known.has(c.target) && !out.has(c.by) && typeof c.hit === 'boolean');
+      check(line(c.guess) && line(c.name) && c.shown === (c.hit ? c.target : c.by));
+      check(c.hit ? c.guess === c.name : c.guess !== c.name);
+      check(!known.has(c.shown) || known.get(c.shown) === c.name);
+      const strikes = c.hit ? 0 : known.has(c.by) ? 2 : 1;
+      check(c.strikes === strikes && c.cost === (c.hit ? 0 : price(Math.max(2, m.round), o.rounds)[1]));
+      check(c.rank === (c.hit || strikes === 2 ? n - out.size : null));
+      if (c.rank) out.add(c.shown);
+      known.set(c.shown, c.name);
+      check(new Set(known.values()).size === known.size);
+    }
+  }
+  if (o.version >= 2) validateRecaps(o);
   return o;
 }
 export function analysisRows(g) {
@@ -133,8 +180,26 @@ export function scoreCSV(g, s) {
   const { rows, result } = settle(g, s.locks);
   const data = rows
     ? [
-        ['排名', '选手', '型号', '识别', '隐藏', '奖励', '总分'],
-        ...rows.map((x) => [x.rank, x.p, person(g, x.p).name, x.detect, x.hide, x.bonus, x.total]),
+        [
+          '排名',
+          '选手',
+          '型号',
+          '识别',
+          '隐藏',
+          '奖励',
+          ...(g.challenge ? ['揭露扣分', '出局定名次'] : []),
+          '总分',
+        ],
+        ...rows.map((x) => [
+          x.rank,
+          x.p,
+          person(g, x.p).name,
+          x.detect,
+          x.hide,
+          x.bonus,
+          ...(g.challenge ? [x.penalty, x.fixed ? '是' : '否'] : []),
+          x.total,
+        ]),
       ]
     : [['双人对决', result], ...s.ls.map((p) => [p, person(g, p).name])];
   return (
