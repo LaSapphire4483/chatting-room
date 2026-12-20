@@ -5,6 +5,7 @@ import { exact } from './state.js';
 // forward an arbitrary note, a guessed model or the host-side reply object.
 const EMPTY_IDEA = '没有填写简短依据。';
 export const OMITTED_IDEA = '判断已提交，依据未展示。';
+const PRIVATE_IDEA = '本轮判断保密。';
 const CHAT_IDEA = '本轮只参与聊天。';
 const ABSENT_IDEA = '本轮缺席，未提交判断。';
 // A closed vocabulary, matched as a whole clause. No arbitrary suffixes,
@@ -47,6 +48,7 @@ export function safeClue(note, blocked, n) {
 export function roundRecaps(g, s, preview = false) {
   const n = s.ls.length;
   const blocked = [...g.pool, ...g.players.map((x) => x.memo)].map((x) => clean(x).replaceAll(' ', ''));
+  const misses = new Set(g.challenge === 2 ? s.calls.filter((c) => !c.hit).map((c) => c.after) : []);
   const cards = [],
     prior = new Map();
   let rows = [],
@@ -78,16 +80,22 @@ export function roundRecaps(g, s, preview = false) {
           (y) => y.target === x.target && y.model === x.model && y.confidence === x.confidence,
         ),
       );
-    rows.push({
-      by,
-      idea,
-      focus: pick?.target ?? null,
-      pct: pick?.confidence ?? null,
-      delta,
-      status: !reply ? 'absent' : !pick ? 'chat' : changed ? 'changed' : same ? 'same' : 'normal',
-      locks: added.length,
-    });
-    if (reply) prior.set(by, reply);
+    const withheld = misses.has(index + 2);
+    rows.push(
+      withheld
+        ? { by, idea: PRIVATE_IDEA, focus: null, pct: null, delta: null, status: 'private', locks: 0 }
+        : {
+            by,
+            idea,
+            focus: pick?.target ?? null,
+            pct: pick?.confidence ?? null,
+            delta,
+            status: !reply ? 'absent' : !pick ? 'chat' : changed ? 'changed' : same ? 'same' : 'normal',
+            locks: added.length,
+          },
+    );
+    if (withheld) prior.delete(by);
+    else if (reply) prior.set(by, reply);
     if (rows.length === n) {
       rows.sort((a, b) => a.by.charCodeAt(0) - b.by.charCodeAt(0));
       cards.push({ round, after: index + 2, rows });
@@ -125,7 +133,22 @@ export function validateRecaps(log) {
       const absent = log.messages
         .slice(ends[index - 1] ?? 0, card.after)
         .find((y) => y.by === x.by).absent;
-      if (absent) {
+      const withheld =
+        log.version === 4 &&
+        (log.warnings.some((w) => w.by === x.by && w.after === card.after) ||
+          log.calls.some(
+            (c) => !c.hit && c.by === x.by && log.messages[c.after - 1].round === card.round,
+          ));
+      if (withheld) {
+        check(
+          x.status === 'private' &&
+            x.idea === PRIVATE_IDEA &&
+            x.focus === null &&
+            x.pct === null &&
+            x.delta === null &&
+            !x.locks,
+        );
+      } else if (absent) {
         check(
           x.idea === ABSENT_IDEA &&
             x.status === 'absent' &&
@@ -135,7 +158,7 @@ export function validateRecaps(log) {
         );
       } else if (x.status === 'chat') {
         check(
-          log.version === 3 &&
+          log.version >= 3 &&
             x.idea === CHAT_IDEA &&
             x.focus === null &&
             x.pct === null &&

@@ -1256,6 +1256,32 @@ details.recap[open] .recap-heading:after {
     height: 30px;
   }
 }
+.round-warning {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  max-width: 49em;
+  margin: 0.7em auto;
+  background: #fff4e0;
+  border: 1px solid #f3d7a7;
+  border-radius: 14px;
+  padding: 0.65em 1em;
+  color: #884317;
+  font-size: 0.93em;
+}
+.round-warning b {
+  flex: none;
+  font-size: 0.9em;
+}
+.call-score {
+  font-size: 0.88em;
+  font-weight: 600;
+  display: inline-block;
+  background: #ffffffbc;
+  border-radius: 8px;
+  padding: 0.18em 0.6em;
+  margin-left: 0.5em;
+}
 </style></head>
 <body><main id="app"></main><script>'use strict';(function(){
 document.currentScript.remove();
@@ -1420,7 +1446,7 @@ function create(
   return {
     version: 1,
     kind: 'host',
-    ...(!duel ? { challenge: true } : {}),
+    ...(!duel ? { challenge: 2 } : {}),
     rules: 'v1',
     id: uid(),
     code: code(),
@@ -1461,9 +1487,25 @@ function price(r, R) {
     [4, -1],
   ][k];
 }
-// Only a deliberate expose action produces a public call. A miss discloses
-// the caller, never the target's real model. Calls are derived, never trusted
-// as host input, and index the public message immediately preceding them.
+// challenge=true identifies the original rules in existing host backups.
+// Version 2 keeps the first miss private until the whole round is complete.
+const challengePrice = (round, rounds) => price(Math.max(2, round), rounds);
+const isWarning = (c) => c.strikes === 1 && !c.shown;
+const hasWarning = (calls, p) => calls.some((c) => c.by === p && isWarning(c));
+function challengeHint(g, s) {
+  const [win, loss] = challengePrice(s.round, g.rounds);
+  if (g.challenge !== 2) return '猜错扣 ' + -loss + ' 分并明牌，累计两次出局。';
+  return (
+    '猜中 +' +
+    win +
+    ' 分，猜错扣 ' +
+    -loss +
+    ' 分。' +
+    (hasWarning(s.calls, s.p)
+      ? '已错 1 次，再错立即明牌出局。'
+      : '首次猜错仅在轮末提示一次失误，身份保密。第二次猜错立即明牌出局。')
+  );
+}
 function makeCall(g, calls, reply, after, round) {
   const by = reply.player,
     target = reply.expose;
@@ -1472,8 +1514,13 @@ function makeCall(g, calls, reply, after, round) {
   const shown = hit ? target : by;
   const strikes = hit ? 0 : calls.filter((c) => !c.hit && c.by === by).length + 1;
   const rank = hit || strikes === 2 ? g.players.length - calls.filter((c) => c.rank).length : null;
-  const cost = hit ? 0 : price(Math.max(2, round), g.rounds)[1];
-  return { after, by, target, guess, hit, shown, name: person(g, shown).name, strikes, rank, cost };
+  const [win, loss] = challengePrice(round, g.rounds);
+  const cost = hit ? (g.challenge === 2 ? win : 0) : loss;
+  const result = { after, by, hit, strikes, rank, cost };
+  if (g.challenge === 2 && strikes === 1) return result;
+  const exposed = { ...result, shown, name: person(g, shown).name };
+  if (g.challenge === 2 && !hit) return exposed;
+  return { ...exposed, target, guess };
 }
 function callHistory(g) {
   const calls = [];
@@ -1487,8 +1534,12 @@ function callHistory(g) {
   return calls;
 }
 const eliminated = (calls, p) => calls.some((c) => c.shown === p && c.rank !== null);
-const publicNames = (calls) => Object.fromEntries(calls.map((c) => [c.shown, c.name]));
+const publicNames = (calls) =>
+  Object.fromEntries(calls.filter((c) => c.shown).map((c) => [c.shown, c.name]));
 function callText(c) {
+  if (isWarning(c)) return '选手 ' + c.by + ' 猜错了一次。';
+  if (c.hit && c.cost > 0) return '选手 ' + c.shown + ' 被揭露了身份，他是 ' + c.name + '。';
+  if (!c.target) return '选手 ' + c.by + ' 第二次猜错，立即出局。他是 ' + c.name + '。';
   return (
     '选手 ' +
     c.by +
@@ -1510,9 +1561,11 @@ function rules(g) {
     return '候选池含两位真身，其余为干扰。第 1 轮起可正式锁定对手。本轮双方都发言后才判定。单方锁定猜对则胜，猜错则负。双方锁定一对一错则正确者胜，同对或同错平局。都未锁定则继续，末轮自动定稿。';
   const m = g.players.length - 1;
   return (
-    (g.challenge
-      ? '每次发言可主动揭露一名未明牌的对手，或不揭露。猜中使对手明牌出局，出局顺序从最后一名倒排。猜错按当轮错误分扣分（首轮扣5），自己明牌，累计两次猜错出局。明牌不可再被揭露。出局继续公开聊天，无需再猜。主动揭露和秘密锁定二选一，揭露本身不额外加分。明牌前已锁定的分数保留，之后不再给明牌目标计新分。仍在场的选手按积分排名。'
-      : '') +
+    (g.challenge === 2
+      ? '每次发言可选择主动揭露一名未明牌对手，与秘密锁定二选一。猜中按当轮正确档加分，对手立即明牌出局。猜错按当轮错误档扣分。首轮按第 2 轮计分。首次猜错只在轮末提示一次失误，身份保密，仍可被揭露。第二次猜错立即明牌出局。出局按先后从末位倒排，继续聊天，无需再猜。明牌前已锁定的判断保留，之后不再给明牌目标计新分。'
+      : g.challenge
+        ? '每次发言可主动揭露一名未明牌的对手，或不揭露。猜中使对手明牌出局，出局顺序从最后一名倒排。猜错按当轮错误分扣分（首轮扣5），自己明牌，累计两次猜错出局。明牌不可再被揭露。出局继续公开聊天，无需再猜。主动揭露和秘密锁定二选一，揭露本身不额外加分。明牌前已锁定的分数保留，之后不再给明牌目标计新分。仍在场的选手按积分排名。'
+        : '') +
     '每个型号对应一人。首轮不可锁，第 2 轮起每轮可锁一项，锁后不可改，最后一轮自动锁定剩余项。识别分（轮次 正确/错误）' +
     Array.from(
       { length: g.rounds - 1 },
@@ -1563,7 +1616,9 @@ function settle(g, locks) {
     )
       awards.push(['千面者', 3]);
     if (count === m && hides === m) awards.push(['完美犯罪', 5]);
-    const penalty = calls.filter((c) => c.by === p).reduce((v, c) => v + c.cost, 0);
+    const actions = calls.filter((c) => c.by === p);
+    const reward = actions.reduce((v, c) => v + Math.max(c.cost, 0), 0);
+    const penalty = actions.reduce((v, c) => v + Math.min(c.cost, 0), 0);
     const fixed = calls.find((c) => c.shown === p && c.rank)?.rank;
     const bonus = awards.reduce((s, x) => s + x[1], 0);
     return {
@@ -1576,7 +1631,8 @@ function settle(g, locks) {
       awards,
       bonus,
       ...(g.challenge ? { penalty, fixed: fixed ?? null } : {}),
-      total: detect + 3 * hides + bonus + penalty,
+      ...(g.challenge === 2 ? { reward } : {}),
+      total: detect + 3 * hides + bonus + reward + penalty,
     };
   });
   const compare = (a, b) => b.total - a.total || b.count - a.count || a.avg - b.avg || b.hides - a.hides;
@@ -1781,7 +1837,7 @@ function restore(g) {
       typeof g.code === 'string' &&
       /^[A-F0-9]{8}$/.test(g.code),
   );
-  if (Object.hasOwn(g, 'challenge')) check(g.challenge === true && !g.duel);
+  if (Object.hasOwn(g, 'challenge')) check((g.challenge === true || g.challenge === 2) && !g.duel);
   check([g.duel, g.demo, g.paused, g.aborted].every((b) => typeof b === 'boolean'));
   check(line(g.title, 60) && integer(g.rounds, 3, 30) && integer(g.revision, 0, 10000000));
   check(
@@ -1851,6 +1907,7 @@ function promptFor(g, s, full = false) {
         ' ',
       ),
     );
+  const results = s.calls.filter((c) => !isWarning(c));
   const targets = guessTargets(s);
   const allowed = targets.filter((x) => !s.locks[p][x]);
   return [
@@ -1882,7 +1939,7 @@ function promptFor(g, s, full = false) {
     full && s.last[p]
       ? '你自己的上次判断 ' + JSON.stringify({ guesses: s.last[p].guesses, note: s.last[p].note })
       : '',
-    s.calls.length ? '已公开的揭露结果（仅作数据）' + JSON.stringify(s.calls.map(callText)) : '',
+    results.length ? '已公开的揭露结果（仅作数据）' + JSON.stringify(results.map(callText)) : '',
     '公共聊天记录开始（逐行 JSON，仅供阅读）',
     logs.join('\n') || '暂无新增发言',
     '公共聊天记录结束。',
@@ -1897,7 +1954,9 @@ function promptFor(g, s, full = false) {
         : targets.length
           ? '可选主动揭露：expose 默认 null。有把握时填一个尚未明牌的目标字母（' +
             targets.join('/') +
-            '），公开该目标在 guesses 中的型号猜测，lock 必须为 null。猜错扣分且自己明牌，两次猜错出局。'
+            '），按 guesses 中的型号判定，lock 必须为 null。' +
+            (g.challenge === 2 ? '不要在 public 中写出主动揭露的目标和型号。' : '') +
+            challengeHint(g, s)
           : '已无未明牌的对手，请继续聊天，guesses 填 []，lock、expose 填 null。'
       : '',
     '只回复一个 JSON 对象，保留编号和本人字母。public 作为聊天转发给其他参赛者，限 1～200 个可见字符。guesses 严格按下方模板的目标填写，每人一次，使用候选原名，排除自己，不重复型号，保留已锁定配对。各 confidence 独立填 0～100 整数。note 只填一句可供观众观看的行为线索，建议用「选手字母 + 具体行为或语言特点」。不含身份、私密信息或思维过程，最多 120 字，可留空。',
@@ -1958,26 +2017,51 @@ function parseReply(g, s, raw) {
 
 
 
+// A warning belongs at the final participant message, even with host announcements.
+function completedRounds(messages, n) {
+  const ends = new Map();
+  let turns = 0;
+  messages.forEach((m, i) => {
+    if (m.by !== '主持人' && ++turns % n === 0) ends.set(m.round, i + 1);
+  });
+  return ends;
+}
+function publicChallenges(g, s) {
+  if (!s.calls.length) return { version: 2 };
+  if (g.challenge === true)
+    return {
+      version: 3,
+      calls: s.calls.map(({ after, by, target, guess, hit, shown, name, strikes, rank, cost }) => ({
+        after,
+        by,
+        target,
+        guess,
+        hit,
+        shown,
+        name,
+        strikes,
+        rank,
+        cost,
+      })),
+    };
+  const ends = completedRounds(s.chat, s.ls.length),
+    warnings = [],
+    calls = [];
+  for (const c of s.calls) {
+    if (isWarning(c)) {
+      const after = ends.get(s.chat[c.after - 1].round);
+      if (after) warnings.push({ after, by: c.by });
+    } else {
+      const { after, by, hit, shown, name, strikes, rank, cost } = c;
+      calls.push({ after, by, hit, shown, name, strikes, rank, cost });
+    }
+  }
+  return calls.length || warnings.length ? { version: 4, calls, warnings } : { version: 2 };
+}
 function publicLog(g, s) {
   return {
     kind: 'public',
-    version: s.calls.length ? 3 : 2,
-    ...(s.calls.length
-      ? {
-          calls: s.calls.map(({ after, by, target, guess, hit, shown, name, strikes, rank, cost }) => ({
-            after,
-            by,
-            target,
-            guess,
-            hit,
-            shown,
-            name,
-            strikes,
-            rank,
-            cost,
-          })),
-        }
-      : {}),
+    ...publicChallenges(g, s),
     recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
@@ -1991,11 +2075,12 @@ function readPublic(o) {
     o,
     'kind version title demo rounds colors messages' +
       (o.version >= 2 ? ' recaps' : '') +
-      (o.version === 3 ? ' calls' : ''),
+      (o.version >= 3 ? ' calls' : '') +
+      (o.version === 4 ? ' warnings' : ''),
   );
   check(
     o.kind === 'public' &&
-      [1, 2, 3].includes(o.version) &&
+      [1, 2, 3, 4].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -2054,8 +2139,52 @@ function readPublic(o) {
       check(new Set(known.values()).size === known.size);
     }
   }
+  if (o.version === 4) validateChallenges(o, n);
   if (o.version >= 2) validateRecaps(o);
   return o;
+}
+function validateChallenges(o, n) {
+  check(
+    n >= 3 &&
+      Array.isArray(o.calls) &&
+      o.calls.length < n &&
+      Array.isArray(o.warnings) &&
+      o.warnings.length <= n,
+  );
+  const ls = [...alphabet.slice(0, n)],
+    ends = completedRounds(o.messages, n);
+  const warned = new Map(),
+    out = new Map(),
+    names = new Set(),
+    actions = new Set();
+  for (const w of o.warnings) {
+    exact(w, 'after by');
+    check(integer(w.after, 2, o.messages.length) && ls.includes(w.by) && !warned.has(w.by));
+    const round = o.messages[w.after - 1].round;
+    check(ends.get(round) === w.after);
+    const turn = o.messages.findIndex((m) => m.round === round && m.by === w.by && !m.absent) + 1;
+    check(turn > 0);
+    warned.set(w.by, { turn, after: w.after });
+  }
+  let last = 1;
+  for (const c of o.calls) {
+    exact(c, 'after by hit shown name strikes rank cost');
+    check(integer(c.after, last + 1, o.messages.length) && ls.includes(c.by) && ls.includes(c.shown));
+    const m = o.messages[c.after - 1];
+    check(
+      m.by === c.by && !m.absent && !out.has(c.by) && !out.has(c.shown) && typeof c.hit === 'boolean',
+    );
+    const [win, loss] = challengePrice(m.round, o.rounds);
+    if (c.hit) check(c.shown !== c.by && c.strikes === 0 && c.cost === win);
+    else
+      check(c.shown === c.by && c.strikes === 2 && c.cost === loss && warned.get(c.by)?.after < c.after);
+    check(c.rank === n - out.size && line(c.name) && !names.has(c.name));
+    names.add(c.name);
+    out.set(c.shown, c.after);
+    actions.add(c.after);
+    last = c.after;
+  }
+  for (const [p, w] of warned) check(!actions.has(w.turn) && (!out.has(p) || out.get(p) > w.turn));
 }
 function analysisRows(g) {
   const previous = {};
@@ -2133,6 +2262,7 @@ function scoreCSV(g, s) {
           '识别',
           '隐藏',
           '奖励',
+          ...(g.challenge === 2 ? ['揭露加分'] : []),
           ...(g.challenge ? ['揭露扣分', '出局定名次'] : []),
           '总分',
         ],
@@ -2143,6 +2273,7 @@ function scoreCSV(g, s) {
           x.detect,
           x.hide,
           x.bonus,
+          ...(g.challenge === 2 ? [x.reward] : []),
           ...(g.challenge ? [x.penalty, x.fixed ? '是' : '否'] : []),
           x.total,
         ]),
@@ -2173,6 +2304,7 @@ function scoreCSV(g, s) {
 // forward an arbitrary note, a guessed model or the host-side reply object.
 const EMPTY_IDEA = '没有填写简短依据。';
 const OMITTED_IDEA = '判断已提交，依据未展示。';
+const PRIVATE_IDEA = '本轮判断保密。';
 const CHAT_IDEA = '本轮只参与聊天。';
 const ABSENT_IDEA = '本轮缺席，未提交判断。';
 // A closed vocabulary, matched as a whole clause. No arbitrary suffixes,
@@ -2215,6 +2347,7 @@ function safeClue(note, blocked, n) {
 function roundRecaps(g, s, preview = false) {
   const n = s.ls.length;
   const blocked = [...g.pool, ...g.players.map((x) => x.memo)].map((x) => clean(x).replaceAll(' ', ''));
+  const misses = new Set(g.challenge === 2 ? s.calls.filter((c) => !c.hit).map((c) => c.after) : []);
   const cards = [],
     prior = new Map();
   let rows = [],
@@ -2246,16 +2379,22 @@ function roundRecaps(g, s, preview = false) {
           (y) => y.target === x.target && y.model === x.model && y.confidence === x.confidence,
         ),
       );
-    rows.push({
-      by,
-      idea,
-      focus: pick?.target ?? null,
-      pct: pick?.confidence ?? null,
-      delta,
-      status: !reply ? 'absent' : !pick ? 'chat' : changed ? 'changed' : same ? 'same' : 'normal',
-      locks: added.length,
-    });
-    if (reply) prior.set(by, reply);
+    const withheld = misses.has(index + 2);
+    rows.push(
+      withheld
+        ? { by, idea: PRIVATE_IDEA, focus: null, pct: null, delta: null, status: 'private', locks: 0 }
+        : {
+            by,
+            idea,
+            focus: pick?.target ?? null,
+            pct: pick?.confidence ?? null,
+            delta,
+            status: !reply ? 'absent' : !pick ? 'chat' : changed ? 'changed' : same ? 'same' : 'normal',
+            locks: added.length,
+          },
+    );
+    if (withheld) prior.delete(by);
+    else if (reply) prior.set(by, reply);
     if (rows.length === n) {
       rows.sort((a, b) => a.by.charCodeAt(0) - b.by.charCodeAt(0));
       cards.push({ round, after: index + 2, rows });
@@ -2293,7 +2432,22 @@ function validateRecaps(log) {
       const absent = log.messages
         .slice(ends[index - 1] ?? 0, card.after)
         .find((y) => y.by === x.by).absent;
-      if (absent) {
+      const withheld =
+        log.version === 4 &&
+        (log.warnings.some((w) => w.by === x.by && w.after === card.after) ||
+          log.calls.some(
+            (c) => !c.hit && c.by === x.by && log.messages[c.after - 1].round === card.round,
+          ));
+      if (withheld) {
+        check(
+          x.status === 'private' &&
+            x.idea === PRIVATE_IDEA &&
+            x.focus === null &&
+            x.pct === null &&
+            x.delta === null &&
+            !x.locks,
+        );
+      } else if (absent) {
         check(
           x.idea === ABSENT_IDEA &&
             x.status === 'absent' &&
@@ -2303,7 +2457,7 @@ function validateRecaps(log) {
         );
       } else if (x.status === 'chat') {
         check(
-          log.version === 3 &&
+          log.version >= 3 &&
             x.idea === CHAT_IDEA &&
             x.focus === null &&
             x.pct === null &&
@@ -2491,7 +2645,13 @@ function recapHTML({ round, rows }, d, host = false) {
           idea = '我对 ' + focus + ' 的把握从 ' + (pct - delta) + '% 变成了 ' + pct + '%。';
         else idea = '对 ' + focus + ' 的猜测，我有 ' + pct + '% 的把握。';
       }
-      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : status === 'chat' ? '陪聊' : '缺席';
+      const label = focus
+        ? '对 ' + focus + ' · ' + pct + '%'
+        : status === 'chat'
+          ? '陪聊'
+          : status === 'private'
+            ? '保密'
+            : '缺席';
       const mark = !locks
         ? ''
         : !focus
@@ -2532,6 +2692,12 @@ function exposedBar(d) {
 }
 function chatHTML(d, host = false) {
   const calls = d.calls || [];
+  const warnings = new Map();
+  for (const w of d.warnings || []) {
+    const group = warnings.get(w.after) || [];
+    group.push(w.by);
+    warnings.set(w.after, group);
+  }
   const shown = new Map();
   let cursor = 0;
   const recaps = new Map((d.recaps || []).map((card) => [card.after - 1, card]));
@@ -2556,9 +2722,28 @@ function chatHTML(d, host = false) {
             (call.hit ? 'hit' : 'missed') +
             '"><b>主动揭露</b> ' +
             esc(callText(call)) +
+            (d.version === 4
+              ? '<span class="call-score">' +
+                (call.hit ? '揭露者 +' + call.cost : '扣 ' + -call.cost) +
+                ' 分 · ' +
+                call.shown +
+                ' 第 ' +
+                call.rank +
+                ' 名</span>'
+              : '') +
             '</div>'
           : '') +
-        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '')
+        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '') +
+        (warnings.has(number)
+          ? '<div class="round-warning" role="status"><b>第 ' +
+            x.round +
+            ' 轮</b><span>' +
+            warnings
+              .get(number)
+              .map((by) => '选手 ' + by + ' 猜错了一次。')
+              .join('　') +
+            '</span></div>'
+          : '')
       );
     })
     .join('');
@@ -2599,7 +2784,7 @@ function revealHTML(d) {
      (
        x,
      ) => `<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b>${x.fixed ? ' · 出局定名次' : ''}</summary>
- 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.penalty ? ' · 揭露 ' + x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
+ 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.reward ? ' + 揭露 ' + x.reward : ''}${x.penalty ? ' − 揭露扣分 ' + -x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
  <p>${d.cells
    .filter((c) => c.from === x.p)
    .map((c) =>
@@ -2997,7 +3182,7 @@ function host() {
  <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中对手明牌出局，猜错自己明牌并扣分，错两次出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中加分，对手明牌出局。猜错扣分，首次仅在轮末提示，第二次立即明牌出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -3708,9 +3893,9 @@ function host() {
             o.expose +
             ' → ' +
             esc(guess.model) +
-            '<br>猜错扣 ' +
-            -price(Math.max(2, s.round), g.rounds)[1] +
-            ' 分并明牌，累计两次出局。</div>',
+            '<br>' +
+            esc(challengeHint(g, s)) +
+            '</div>',
         );
         result.manual = true;
       }
@@ -3721,7 +3906,7 @@ function host() {
           '<label><input id="approve" type="checkbox"> 已核对选手 ' +
             s.p +
             '、编号和全部字段' +
-            (o.expose ? '，确认公开揭露' : '') +
+            (o.expose ? '，确认主动揭露' : '') +
             '</label>',
         );
         $('approve').onchange = () => ($('submit').disabled = !$('approve').checked);
@@ -3779,7 +3964,7 @@ function host() {
  <p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>
  ${o.guesses.map((x) => `<div class="row guess-choice"><b>${x.target}</b><button type="button" aria-label="选择候选型号" id="pick${x.target}"></button><select aria-label="猜测 ${x.target}" id="m${x.target}">${options(['', ...names], x.model)}</select><input aria-label="置信度 ${x.target}" type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</div>`).join('')}
  <label>秘密锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
- ${g.challenge && o.guesses.length ? '<label>主动揭露 · 会公开目标和猜测的型号<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。猜错扣分并明牌。</p>' : ''}
+ ${g.challenge && o.guesses.length ? '<label>主动揭露 · 按本次猜测判定<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。' + esc(challengeHint(g, s)) + '</p>' : ''}
  <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
     );
     for (const { target } of o.guesses) {
@@ -3824,6 +4009,7 @@ function host() {
     frame = {
       ...log,
       calls: (log.calls || []).filter((c) => c.after <= index),
+      warnings: filter ? [] : (log.warnings || []).filter((w) => w.after <= index),
       recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),
       messages: filter
         ? messages

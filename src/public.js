@@ -10,28 +10,55 @@ import {
   alphabet,
   price,
   endStage,
+  isWarning,
+  challengePrice,
 } from './rules.js';
 import { exact, validColors } from './state.js';
+// A warning belongs at the final participant message, even with host announcements.
+function completedRounds(messages, n) {
+  const ends = new Map();
+  let turns = 0;
+  messages.forEach((m, i) => {
+    if (m.by !== '主持人' && ++turns % n === 0) ends.set(m.round, i + 1);
+  });
+  return ends;
+}
+function publicChallenges(g, s) {
+  if (!s.calls.length) return { version: 2 };
+  if (g.challenge === true)
+    return {
+      version: 3,
+      calls: s.calls.map(({ after, by, target, guess, hit, shown, name, strikes, rank, cost }) => ({
+        after,
+        by,
+        target,
+        guess,
+        hit,
+        shown,
+        name,
+        strikes,
+        rank,
+        cost,
+      })),
+    };
+  const ends = completedRounds(s.chat, s.ls.length),
+    warnings = [],
+    calls = [];
+  for (const c of s.calls) {
+    if (isWarning(c)) {
+      const after = ends.get(s.chat[c.after - 1].round);
+      if (after) warnings.push({ after, by: c.by });
+    } else {
+      const { after, by, hit, shown, name, strikes, rank, cost } = c;
+      calls.push({ after, by, hit, shown, name, strikes, rank, cost });
+    }
+  }
+  return calls.length || warnings.length ? { version: 4, calls, warnings } : { version: 2 };
+}
 export function publicLog(g, s) {
   return {
     kind: 'public',
-    version: s.calls.length ? 3 : 2,
-    ...(s.calls.length
-      ? {
-          calls: s.calls.map(({ after, by, target, guess, hit, shown, name, strikes, rank, cost }) => ({
-            after,
-            by,
-            target,
-            guess,
-            hit,
-            shown,
-            name,
-            strikes,
-            rank,
-            cost,
-          })),
-        }
-      : {}),
+    ...publicChallenges(g, s),
     recaps: g.hideRecaps ? [] : roundRecaps(g, s),
     title: g.title,
     demo: g.demo,
@@ -45,11 +72,12 @@ export function readPublic(o) {
     o,
     'kind version title demo rounds colors messages' +
       (o.version >= 2 ? ' recaps' : '') +
-      (o.version === 3 ? ' calls' : ''),
+      (o.version >= 3 ? ' calls' : '') +
+      (o.version === 4 ? ' warnings' : ''),
   );
   check(
     o.kind === 'public' &&
-      [1, 2, 3].includes(o.version) &&
+      [1, 2, 3, 4].includes(o.version) &&
       line(o.title, 60) &&
       typeof o.demo === 'boolean' &&
       integer(o.rounds, 3, 30),
@@ -108,8 +136,52 @@ export function readPublic(o) {
       check(new Set(known.values()).size === known.size);
     }
   }
+  if (o.version === 4) validateChallenges(o, n);
   if (o.version >= 2) validateRecaps(o);
   return o;
+}
+function validateChallenges(o, n) {
+  check(
+    n >= 3 &&
+      Array.isArray(o.calls) &&
+      o.calls.length < n &&
+      Array.isArray(o.warnings) &&
+      o.warnings.length <= n,
+  );
+  const ls = [...alphabet.slice(0, n)],
+    ends = completedRounds(o.messages, n);
+  const warned = new Map(),
+    out = new Map(),
+    names = new Set(),
+    actions = new Set();
+  for (const w of o.warnings) {
+    exact(w, 'after by');
+    check(integer(w.after, 2, o.messages.length) && ls.includes(w.by) && !warned.has(w.by));
+    const round = o.messages[w.after - 1].round;
+    check(ends.get(round) === w.after);
+    const turn = o.messages.findIndex((m) => m.round === round && m.by === w.by && !m.absent) + 1;
+    check(turn > 0);
+    warned.set(w.by, { turn, after: w.after });
+  }
+  let last = 1;
+  for (const c of o.calls) {
+    exact(c, 'after by hit shown name strikes rank cost');
+    check(integer(c.after, last + 1, o.messages.length) && ls.includes(c.by) && ls.includes(c.shown));
+    const m = o.messages[c.after - 1];
+    check(
+      m.by === c.by && !m.absent && !out.has(c.by) && !out.has(c.shown) && typeof c.hit === 'boolean',
+    );
+    const [win, loss] = challengePrice(m.round, o.rounds);
+    if (c.hit) check(c.shown !== c.by && c.strikes === 0 && c.cost === win);
+    else
+      check(c.shown === c.by && c.strikes === 2 && c.cost === loss && warned.get(c.by)?.after < c.after);
+    check(c.rank === n - out.size && line(c.name) && !names.has(c.name));
+    names.add(c.name);
+    out.set(c.shown, c.after);
+    actions.add(c.after);
+    last = c.after;
+  }
+  for (const [p, w] of warned) check(!actions.has(w.turn) && (!out.has(p) || out.get(p) > w.turn));
 }
 export function analysisRows(g) {
   const previous = {};
@@ -187,6 +259,7 @@ export function scoreCSV(g, s) {
           '识别',
           '隐藏',
           '奖励',
+          ...(g.challenge === 2 ? ['揭露加分'] : []),
           ...(g.challenge ? ['揭露扣分', '出局定名次'] : []),
           '总分',
         ],
@@ -197,6 +270,7 @@ export function scoreCSV(g, s) {
           x.detect,
           x.hide,
           x.bonus,
+          ...(g.challenge === 2 ? [x.reward] : []),
           ...(g.challenge ? [x.penalty, x.fixed ? '是' : '否'] : []),
           x.total,
         ]),

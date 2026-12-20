@@ -75,7 +75,10 @@ with sync_playwright() as w:
     g=game()
     assert g['challenge']
     names={chr(65+i):x['name'] for i,x in enumerate(g['players'])}
-    a,b,c,d,e,f,h,k=g['orders'][0]
+    a,b,_,_,_,_,h,k=g['orders'][0]
+    c=next(p for p in g['orders'][0][2:6] if p!=g['orders'][1][-1])
+    first=g['orders'][0].index(c)
+    second=8+g['orders'][1].index(c)
     with page.expect_popup() as popup:
         click('screen')
     screen=popup.value
@@ -88,9 +91,10 @@ with sync_playwright() as w:
         by=o['player']
         assert 'PRIVATE_' not in text and '选手判断小结' not in text
         if i:
-            assert '选手 '+k+' 明牌 · '+names[k] in text
-        if i>=3:
-            assert '选手 '+c+' 明牌 · '+names[c] in text
+            assert '选手 '+k+' 被揭露了身份，他是 '+names[k] in text
+        assert '选手 '+c+' 猜错了一次' not in text
+        assert ('选手 '+c+' 第二次猜错，立即出局。他是 '+names[c] in text)==(i>second)
+        if i==second: assert '已错 1 次' in text
         o['public']=['我有一个大胆的猜测。','我也想试试！','轮到我来揭面了。','先给大家递杯茶。','这局的节奏好快。','今晚谁还藏得住？','我先听听大家的看法。','明牌也能继续聊天呀。'][i%8]
         o['note']='语气比较轻松。PRIVATE_'+by
         for x in o['guesses']:
@@ -105,9 +109,9 @@ with sync_playwright() as w:
             o['expose']=x['target']
         if by in (k,h) or (by==c and i>=16):
             assert '你已出局' in text and o['guesses']==[]
-        if i==3:
-            assert c not in [x['target'] for x in o['guesses']]
-            page.fill('#raw',json.dumps(dict(o,expose=c),ensure_ascii=False))
+        if i==first+1:
+            assert c in [x['target'] for x in o['guesses']]
+            page.fill('#raw',json.dumps(dict(o,expose=k),ensure_ascii=False))
             assert page.is_disabled('#submit')
         page.fill('#raw',json.dumps(o,ensure_ascii=False))
         if o['expose']:
@@ -122,6 +126,8 @@ with sync_playwright() as w:
         if i==0:
             expect(screen.locator('.exposed img')).to_have_count(1)
             assert '第 8 名' in screen.inner_text('.exposed')
+            assert '选手 '+k+' 被揭露了身份，他是 '+names[k]+'。' in screen.inner_text('.verdict')
+            assert '+10 分' in screen.inner_text('.call-score')
             click('undo')
             expect(screen.locator('.exposed')).to_have_count(0)
             assert not screen.locator('img').count()
@@ -129,9 +135,13 @@ with sync_playwright() as w:
             page.fill('#raw',json.dumps(o,ensure_ascii=False))
             page.check('#approve')
             click('submit')
-        if i==2:
-            expect(screen.locator('.exposed img')).to_have_count(3)
-            assert '第 7 名' in screen.inner_text('.exposed') and '错 1 次' in screen.inner_text('.exposed')
+        if i==first:
+            expect(screen.locator('.exposed img')).to_have_count(2)
+            assert '第 7 名' in screen.inner_text('.exposed') and names[c] not in screen.content()
+            assert not screen.locator('.round-warning').count()
+            assert screen.locator('.verdict').count()==2
+            pending=json.loads(export('public'))
+            assert pending['warnings']==[] and len(pending['calls'])==2
             assert 'PRIVATE_' not in screen.content()
             screen.screenshot(path=out/'20-challenge.png')
             screen.set_viewport_size({'width':390,'height':844})
@@ -142,25 +152,60 @@ with sync_playwright() as w:
             screen.reload()
             screen.wait_for_selector('.exposed')
             assert '第 8 名' in screen.inner_text('.exposed')
-        if by==c and 8<=i<16:
+        if i==7:
+            warning=screen.locator('.round-warning')
+            expect(warning).to_contain_text('选手 '+c+' 猜错了一次。')
+            assert names[c] not in screen.content()
+            assert screen.locator('.recap li').nth(ord(c)-65).locator('bdi').inner_text()=='本轮判断保密。'
+            screen.screenshot(path=out/'22-first-miss.png')
+            click('undo')
+            expect(warning).to_have_count(0)
+            o['turnId']=copy()[1]['turnId']
+            page.fill('#raw',json.dumps(o,ensure_ascii=False))
+            click('submit')
+            expect(warning).to_have_count(1)
+            page.reload()
+            screen.reload()
+            expect(warning).to_have_count(1)
+            assert names[c] not in screen.content()
+        if i==second:
             expect(screen.locator('.exposed')).to_contain_text('第 6 名')
+            assert '选手 '+c+' 第二次猜错，立即出局。他是 '+names[c] in screen.locator('.verdict').last.inner_text()
+            assert screen.locator('.recap').count()==1
+            screen.screenshot(path=out/'23-second-miss.png')
+            click('undo')
+            expect(screen.locator('.exposed img')).to_have_count(2)
+            assert names[c] not in screen.content()
+            o['turnId']=copy()[1]['turnId']
+            page.fill('#raw',json.dumps(o,ensure_ascii=False))
+            page.check('#approve')
+            click('submit')
+            expect(screen.locator('.exposed img')).to_have_count(3)
     assert len(game()['events'])==24
     assert screen.locator('.msg img').count()>=7
     assert 'PRIVATE_' not in screen.content()
     public=export('public')
     payload=json.loads(public)
-    assert [x['rank'] for x in payload['calls']]==[8,7,None,6]
+    assert [x['rank'] for x in payload['calls']]==[8,7,6]
+    assert payload['warnings']==[dict(after=9,by=c)]
+    assert [x['cost'] for x in payload['calls']]==[10,10,-5]
+    assert 'target' not in payload['calls'][-1] and 'guess' not in payload['calls'][-1]
     assert all(token not in public.decode() for token in ['PRIVATE_','guesses','memo','orderSeed'])
     click('all')
     data=list(csv.reader(io.StringIO(export('csv').decode('utf-8-sig'))))
     assert [(row[1],int(row[0])) for row in data[-3:]]==[(c,6),(h,7),(k,8)]
     assert int(data[-3][-3])==-10 and int(data[-3][-1])==-10
+    assert all(int(row[-4])==10 for row in data[1:] if row[1] in (a,b))
+    assert all(int(row[-1])==sum(map(int,row[3:8])) for row in data[1:])
+    print('PASS +10 on each hit, first miss anonymous until round end, immediate second exit, CSV totals')
     print('PASS 8th, 7th, first miss, 6th on second miss, -10, 24 turns, revealed players still chatting',flush=True)
     page.set_input_files('#file',dict(name='public.json',mimeType='application/json',buffer=public))
     page.wait_for_selector('#seek')
-    for index,count in [(1,0),(2,1),(3,2),(4,3),(25,3),(1,0)]:
+    for index,count in [(1,0),(2,1),(3,2),(8,2),(9,2),(second+1,2),(second+2,3),(25,3),(8,2),(1,0)]:
         page.locator('#seek').evaluate("e=>{e.value="+str(index)+";e.dispatchEvent(new Event('change'))}")
         expect(screen.locator('.exposed img')).to_have_count(count)
+        expect(screen.locator('.round-warning')).to_have_count(int(index>=9))
+        if count<3: assert names[c] not in screen.content()
         if count==0:
             assert not screen.locator('img').count() and all(name not in screen.content() for name in names.values())
     print('PASS public replay seek, turn-bounded identity disclosure, no network or page errors',flush=True)

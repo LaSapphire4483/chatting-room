@@ -60,7 +60,13 @@ export function recapHTML({ round, rows }, d, host = false) {
           idea = '我对 ' + focus + ' 的把握从 ' + (pct - delta) + '% 变成了 ' + pct + '%。';
         else idea = '对 ' + focus + ' 的猜测，我有 ' + pct + '% 的把握。';
       }
-      const label = focus ? '对 ' + focus + ' · ' + pct + '%' : status === 'chat' ? '陪聊' : '缺席';
+      const label = focus
+        ? '对 ' + focus + ' · ' + pct + '%'
+        : status === 'chat'
+          ? '陪聊'
+          : status === 'private'
+            ? '保密'
+            : '缺席';
       const mark = !locks
         ? ''
         : !focus
@@ -101,6 +107,12 @@ export function exposedBar(d) {
 }
 export function chatHTML(d, host = false) {
   const calls = d.calls || [];
+  const warnings = new Map();
+  for (const w of d.warnings || []) {
+    const group = warnings.get(w.after) || [];
+    group.push(w.by);
+    warnings.set(w.after, group);
+  }
   const shown = new Map();
   let cursor = 0;
   const recaps = new Map((d.recaps || []).map((card) => [card.after - 1, card]));
@@ -125,9 +137,28 @@ export function chatHTML(d, host = false) {
             (call.hit ? 'hit' : 'missed') +
             '"><b>主动揭露</b> ' +
             esc(callText(call)) +
+            (d.version === 4
+              ? '<span class="call-score">' +
+                (call.hit ? '揭露者 +' + call.cost : '扣 ' + -call.cost) +
+                ' 分 · ' +
+                call.shown +
+                ' 第 ' +
+                call.rank +
+                ' 名</span>'
+              : '') +
             '</div>'
           : '') +
-        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '')
+        (recaps.has(i) ? recapHTML(recaps.get(i), d, host) : '') +
+        (warnings.has(number)
+          ? '<div class="round-warning" role="status"><b>第 ' +
+            x.round +
+            ' 轮</b><span>' +
+            warnings
+              .get(number)
+              .map((by) => '选手 ' + by + ' 猜错了一次。')
+              .join('　') +
+            '</span></div>'
+          : '')
       );
     })
     .join('');
@@ -168,7 +199,7 @@ export function revealHTML(d) {
      (
        x,
      ) => `<details><summary>#${x.rank}　选手 ${x.p} · ${esc(d.cards[alphabet.indexOf(x.p)])}　<b>${x.total} 分</b>${x.fixed ? ' · 出局定名次' : ''}</summary>
- 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.penalty ? ' · 揭露 ' + x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
+ 识别 ${x.detect} + 隐藏 ${x.hide} + 奖励 ${x.bonus}${x.reward ? ' + 揭露 ' + x.reward : ''}${x.penalty ? ' − 揭露扣分 ' + -x.penalty : ''} = ${x.total}　命中 ${x.count} 项，平均轮次 ${x.count ? x.avg.toFixed(2) : '—'}
  <p>${d.cells
    .filter((c) => c.from === x.p)
    .map((c) =>

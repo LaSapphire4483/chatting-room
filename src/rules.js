@@ -158,7 +158,7 @@ export function create(
   return {
     version: 1,
     kind: 'host',
-    ...(!duel ? { challenge: true } : {}),
+    ...(!duel ? { challenge: 2 } : {}),
     rules: 'v1',
     id: uid(),
     code: code(),
@@ -199,9 +199,25 @@ export function price(r, R) {
     [4, -1],
   ][k];
 }
-// Only a deliberate expose action produces a public call. A miss discloses
-// the caller, never the target's real model. Calls are derived, never trusted
-// as host input, and index the public message immediately preceding them.
+// challenge=true identifies the original rules in existing host backups.
+// Version 2 keeps the first miss private until the whole round is complete.
+export const challengePrice = (round, rounds) => price(Math.max(2, round), rounds);
+export const isWarning = (c) => c.strikes === 1 && !c.shown;
+export const hasWarning = (calls, p) => calls.some((c) => c.by === p && isWarning(c));
+export function challengeHint(g, s) {
+  const [win, loss] = challengePrice(s.round, g.rounds);
+  if (g.challenge !== 2) return '猜错扣 ' + -loss + ' 分并明牌，累计两次出局。';
+  return (
+    '猜中 +' +
+    win +
+    ' 分，猜错扣 ' +
+    -loss +
+    ' 分。' +
+    (hasWarning(s.calls, s.p)
+      ? '已错 1 次，再错立即明牌出局。'
+      : '首次猜错仅在轮末提示一次失误，身份保密。第二次猜错立即明牌出局。')
+  );
+}
 export function makeCall(g, calls, reply, after, round) {
   const by = reply.player,
     target = reply.expose;
@@ -210,8 +226,13 @@ export function makeCall(g, calls, reply, after, round) {
   const shown = hit ? target : by;
   const strikes = hit ? 0 : calls.filter((c) => !c.hit && c.by === by).length + 1;
   const rank = hit || strikes === 2 ? g.players.length - calls.filter((c) => c.rank).length : null;
-  const cost = hit ? 0 : price(Math.max(2, round), g.rounds)[1];
-  return { after, by, target, guess, hit, shown, name: person(g, shown).name, strikes, rank, cost };
+  const [win, loss] = challengePrice(round, g.rounds);
+  const cost = hit ? (g.challenge === 2 ? win : 0) : loss;
+  const result = { after, by, hit, strikes, rank, cost };
+  if (g.challenge === 2 && strikes === 1) return result;
+  const exposed = { ...result, shown, name: person(g, shown).name };
+  if (g.challenge === 2 && !hit) return exposed;
+  return { ...exposed, target, guess };
 }
 export function callHistory(g) {
   const calls = [];
@@ -225,8 +246,12 @@ export function callHistory(g) {
   return calls;
 }
 export const eliminated = (calls, p) => calls.some((c) => c.shown === p && c.rank !== null);
-export const publicNames = (calls) => Object.fromEntries(calls.map((c) => [c.shown, c.name]));
+export const publicNames = (calls) =>
+  Object.fromEntries(calls.filter((c) => c.shown).map((c) => [c.shown, c.name]));
 export function callText(c) {
+  if (isWarning(c)) return '选手 ' + c.by + ' 猜错了一次。';
+  if (c.hit && c.cost > 0) return '选手 ' + c.shown + ' 被揭露了身份，他是 ' + c.name + '。';
+  if (!c.target) return '选手 ' + c.by + ' 第二次猜错，立即出局。他是 ' + c.name + '。';
   return (
     '选手 ' +
     c.by +
@@ -248,9 +273,11 @@ export function rules(g) {
     return '候选池含两位真身，其余为干扰。第 1 轮起可正式锁定对手。本轮双方都发言后才判定。单方锁定猜对则胜，猜错则负。双方锁定一对一错则正确者胜，同对或同错平局。都未锁定则继续，末轮自动定稿。';
   const m = g.players.length - 1;
   return (
-    (g.challenge
-      ? '每次发言可主动揭露一名未明牌的对手，或不揭露。猜中使对手明牌出局，出局顺序从最后一名倒排。猜错按当轮错误分扣分（首轮扣5），自己明牌，累计两次猜错出局。明牌不可再被揭露。出局继续公开聊天，无需再猜。主动揭露和秘密锁定二选一，揭露本身不额外加分。明牌前已锁定的分数保留，之后不再给明牌目标计新分。仍在场的选手按积分排名。'
-      : '') +
+    (g.challenge === 2
+      ? '每次发言可选择主动揭露一名未明牌对手，与秘密锁定二选一。猜中按当轮正确档加分，对手立即明牌出局。猜错按当轮错误档扣分。首轮按第 2 轮计分。首次猜错只在轮末提示一次失误，身份保密，仍可被揭露。第二次猜错立即明牌出局。出局按先后从末位倒排，继续聊天，无需再猜。明牌前已锁定的判断保留，之后不再给明牌目标计新分。'
+      : g.challenge
+        ? '每次发言可主动揭露一名未明牌的对手，或不揭露。猜中使对手明牌出局，出局顺序从最后一名倒排。猜错按当轮错误分扣分（首轮扣5），自己明牌，累计两次猜错出局。明牌不可再被揭露。出局继续公开聊天，无需再猜。主动揭露和秘密锁定二选一，揭露本身不额外加分。明牌前已锁定的分数保留，之后不再给明牌目标计新分。仍在场的选手按积分排名。'
+        : '') +
     '每个型号对应一人。首轮不可锁，第 2 轮起每轮可锁一项，锁后不可改，最后一轮自动锁定剩余项。识别分（轮次 正确/错误）' +
     Array.from(
       { length: g.rounds - 1 },
@@ -301,7 +328,9 @@ export function settle(g, locks) {
     )
       awards.push(['千面者', 3]);
     if (count === m && hides === m) awards.push(['完美犯罪', 5]);
-    const penalty = calls.filter((c) => c.by === p).reduce((v, c) => v + c.cost, 0);
+    const actions = calls.filter((c) => c.by === p);
+    const reward = actions.reduce((v, c) => v + Math.max(c.cost, 0), 0);
+    const penalty = actions.reduce((v, c) => v + Math.min(c.cost, 0), 0);
     const fixed = calls.find((c) => c.shown === p && c.rank)?.rank;
     const bonus = awards.reduce((s, x) => s + x[1], 0);
     return {
@@ -314,7 +343,8 @@ export function settle(g, locks) {
       awards,
       bonus,
       ...(g.challenge ? { penalty, fixed: fixed ?? null } : {}),
-      total: detect + 3 * hides + bonus + penalty,
+      ...(g.challenge === 2 ? { reward } : {}),
+      total: detect + 3 * hides + bonus + reward + penalty,
     };
   });
   const compare = (a, b) => b.total - a.total || b.count - a.count || a.avg - b.avg || b.hides - a.hides;

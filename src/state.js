@@ -189,7 +189,7 @@ export function restore(g) {
       typeof g.code === 'string' &&
       /^[A-F0-9]{8}$/.test(g.code),
   );
-  if (Object.hasOwn(g, 'challenge')) check(g.challenge === true && !g.duel);
+  if (Object.hasOwn(g, 'challenge')) check((g.challenge === true || g.challenge === 2) && !g.duel);
   check([g.duel, g.demo, g.paused, g.aborted].every((b) => typeof b === 'boolean'));
   check(line(g.title, 60) && integer(g.rounds, 3, 30) && integer(g.revision, 0, 10000000));
   check(

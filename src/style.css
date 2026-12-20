@@ -1253,3 +1253,29 @@ details.recap[open] .recap-heading:after {
     height: 30px;
   }
 }
+.round-warning {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  max-width: 49em;
+  margin: 0.7em auto;
+  background: #fff4e0;
+  border: 1px solid #f3d7a7;
+  border-radius: 14px;
+  padding: 0.65em 1em;
+  color: #884317;
+  font-size: 0.93em;
+}
+.round-warning b {
+  flex: none;
+  font-size: 0.9em;
+}
+.call-score {
+  font-size: 0.88em;
+  font-weight: 600;
+  display: inline-block;
+  background: #ffffffbc;
+  border-radius: 8px;
+  padding: 0.18em 0.6em;
+  margin-left: 0.5em;
+}

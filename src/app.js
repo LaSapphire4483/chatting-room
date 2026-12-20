@@ -285,7 +285,7 @@ function host() {
  <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
  ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
- <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中对手明牌出局，猜错自己明牌并扣分，错两次出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
+ <div class="tip"><b>开局前准备</b><p>${d.duel ? '' : '多人局可主动揭露。猜中加分，对手明牌出局。猜错扣分，首次仅在轮末提示，第二次立即明牌出局。出局者仍陪聊。'}轮末默认展示匿名小结，可预览或隐藏。每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
     click('gallery', () => {
@@ -996,9 +996,9 @@ function host() {
             o.expose +
             ' → ' +
             esc(guess.model) +
-            '<br>猜错扣 ' +
-            -price(Math.max(2, s.round), g.rounds)[1] +
-            ' 分并明牌，累计两次出局。</div>',
+            '<br>' +
+            esc(challengeHint(g, s)) +
+            '</div>',
         );
         result.manual = true;
       }
@@ -1009,7 +1009,7 @@ function host() {
           '<label><input id="approve" type="checkbox"> 已核对选手 ' +
             s.p +
             '、编号和全部字段' +
-            (o.expose ? '，确认公开揭露' : '') +
+            (o.expose ? '，确认主动揭露' : '') +
             '</label>',
         );
         $('approve').onchange = () => ($('submit').disabled = !$('approve').checked);
@@ -1067,7 +1067,7 @@ function host() {
  <p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>
  ${o.guesses.map((x) => `<div class="row guess-choice"><b>${x.target}</b><button type="button" aria-label="选择候选型号" id="pick${x.target}"></button><select aria-label="猜测 ${x.target}" id="m${x.target}">${options(['', ...names], x.model)}</select><input aria-label="置信度 ${x.target}" type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</div>`).join('')}
  <label>秘密锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
- ${g.challenge && o.guesses.length ? '<label>主动揭露 · 会公开目标和猜测的型号<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。猜错扣分并明牌。</p>' : ''}
+ ${g.challenge && o.guesses.length ? '<label>主动揭露 · 按本次猜测判定<select id="expose">' + options(['不揭露', ...o.guesses.map((x) => x.target)], o.expose) + '</select></label><p>与秘密锁定二选一。' + esc(challengeHint(g, s)) + '</p>' : ''}
  <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
     );
     for (const { target } of o.guesses) {
@@ -1112,6 +1112,7 @@ function host() {
     frame = {
       ...log,
       calls: (log.calls || []).filter((c) => c.after <= index),
+      warnings: filter ? [] : (log.warnings || []).filter((w) => w.after <= index),
       recaps: filter ? [] : (log.recaps || []).filter((c) => c.after <= index),
       messages: filter
         ? messages
