@@ -1,55 +1,139 @@
-import {check,integer,opening,line,validText,settle,person,alphabet,price,endStage} from './rules.js'
-import {exact,validColors} from './state.js'
-export function publicLog(g,s){
- return {kind:'public',version:1,title:g.title,demo:g.demo,rounds:g.rounds,colors:[...g.colors],
- messages:s.chat.map(({round,by,text,absent})=>({round,by,text,absent:!!absent}))}
+import {
+  check,
+  integer,
+  opening,
+  line,
+  validText,
+  settle,
+  person,
+  alphabet,
+  price,
+  endStage,
+} from './rules.js';
+import { exact, validColors } from './state.js';
+export function publicLog(g, s) {
+  return {
+    kind: 'public',
+    version: 1,
+    title: g.title,
+    demo: g.demo,
+    rounds: g.rounds,
+    colors: [...g.colors],
+    messages: s.chat.map(({ round, by, text, absent }) => ({ round, by, text, absent: !!absent })),
+  };
 }
-export function readPublic(o){
- exact(o,'kind version title demo rounds colors messages')
- check(o.kind==='public'&&o.version===1&&line(o.title,60)&&typeof o.demo==='boolean'&&integer(o.rounds,3,30))
- const n=o.colors.length
- check(integer(n,2,26)&&validColors(o.colors,n)&&Array.isArray(o.messages)&&integer(o.messages.length,1,5001))
- let r=1,seen=new Set()
- for(const x of o.messages){
- exact(x,'round by text absent')
- check(validText(x.text,200)&&typeof x.absent==='boolean'&&integer(x.round,r,o.rounds))
- if(x.round!==r){check(x.round===r+1&&seen.size===n);seen.clear();r++}
- if(x.by==='主持人')check(!x.absent)
- else{check([...alphabet.slice(0,n)].includes(x.by)&&!seen.has(x.by)&&(!x.absent||x.text==='本次缺席'));seen.add(x.by)}
- }
- check(o.messages[0].by==='主持人'&&o.messages[0].text===opening)
- return o
+export function readPublic(o) {
+  exact(o, 'kind version title demo rounds colors messages');
+  check(
+    o.kind === 'public' &&
+      o.version === 1 &&
+      line(o.title, 60) &&
+      typeof o.demo === 'boolean' &&
+      integer(o.rounds, 3, 30),
+  );
+  const n = o.colors.length;
+  check(
+    integer(n, 2, 26) &&
+      validColors(o.colors, n) &&
+      Array.isArray(o.messages) &&
+      integer(o.messages.length, 1, 5001),
+  );
+  let r = 1,
+    seen = new Set();
+  for (const x of o.messages) {
+    exact(x, 'round by text absent');
+    check(validText(x.text, 200) && typeof x.absent === 'boolean' && integer(x.round, r, o.rounds));
+    if (x.round !== r) {
+      check(x.round === r + 1 && seen.size === n);
+      seen.clear();
+      r++;
+    }
+    if (x.by === '主持人') check(!x.absent);
+    else {
+      check(
+        [...alphabet.slice(0, n)].includes(x.by) &&
+          !seen.has(x.by) &&
+          (!x.absent || x.text === '本次缺席'),
+      );
+      seen.add(x.by);
+    }
+  }
+  check(o.messages[0].by === '主持人' && o.messages[0].text === opening);
+  return o;
 }
-export function analysisRows(g){
- const previous={}
- return g.events.filter(e=>e.type!=='host').map(({player,reply},i)=>{
- const items=reply?.guesses.map(({target,model,confidence})=>{
- const key=player+target,old=previous[key];previous[key]=confidence
- return {target,model,confidence,change:old===undefined?null:confidence-old,lock:reply.lock===target}
- })||[]
- return {player,round:Math.floor(i/g.players.length)+1,items,note:reply?.note||''}
- })
+export function analysisRows(g) {
+  const previous = {};
+  return g.events
+    .filter((e) => e.type !== 'host')
+    .map(({ player, reply }, i) => {
+      const items =
+        reply?.guesses.map(({ target, model, confidence }) => {
+          const key = player + target,
+            old = previous[key];
+          previous[key] = confidence;
+          return {
+            target,
+            model,
+            confidence,
+            change: old === undefined ? null : confidence - old,
+            lock: reply.lock === target,
+          };
+        }) || [];
+      return { player, round: Math.floor(i / g.players.length) + 1, items, note: reply?.note || '' };
+    });
 }
-export function screenData(g,s,analyze=false){
- const out={...publicLog(g,s),round:s.round,current:s.done||g.aborted?null:s.p,stage:0}
- if(!s.done||!g.stage)return out
- out.stage=g.stage
- out.cards=s.ls.slice(0,g.stage-1).map(p=>person(g,p).name)
- out.matrix=s.ls.map(p=>s.ls.map(q=>s.locks[p][q]?.model||''))
- if(g.stage>=endStage(g)-1){
- const {cells,rows,titles,result}=settle(g,s.locks)
- out.cells=cells.map(({target,from,round,source,hit})=>({target,from,round,source,hit,points:g.duel?null:price(round,g.rounds)[hit?0:1]}))
- out.points=rows?.map(({p,total})=>({p,total}))||[]
- if(g.stage===endStage(g)){
- Object.assign(out,{rows,titles,result})
- if(analyze)out.analysis=analysisRows(g)
- }
- }
- return out
+export function screenData(g, s, analyze = false) {
+  const out = {
+    ...publicLog(g, s),
+    round: s.round,
+    current: s.done || g.aborted ? null : s.p,
+    stage: 0,
+  };
+  if (!s.done || !g.stage) return out;
+  out.stage = g.stage;
+  out.cards = s.ls.slice(0, g.stage - 1).map((p) => person(g, p).name);
+  out.matrix = s.ls.map((p) => s.ls.map((q) => s.locks[p][q]?.model || ''));
+  if (g.stage >= endStage(g) - 1) {
+    const { cells, rows, titles, result } = settle(g, s.locks);
+    out.cells = cells.map(({ target, from, round, source, hit }) => ({
+      target,
+      from,
+      round,
+      source,
+      hit,
+      points: g.duel ? null : price(round, g.rounds)[hit ? 0 : 1],
+    }));
+    out.points = rows?.map(({ p, total }) => ({ p, total })) || [];
+    if (g.stage === endStage(g)) {
+      Object.assign(out, { rows, titles, result });
+      if (analyze) out.analysis = analysisRows(g);
+    }
+  }
+  return out;
 }
-export function scoreCSV(g,s){
- check(s.done&&g.stage===endStage(g))
- const {rows,result}=settle(g,s.locks)
- const data=rows?[['排名','选手','型号','识别','隐藏','奖励','总分'],...rows.map(x=>[x.rank,x.p,person(g,x.p).name,x.detect,x.hide,x.bonus,x.total])]:[['双人对决',result],...s.ls.map(p=>[p,person(g,p).name])]
- return '\uFEFF'+data.map(row=>row.map(v=>'"'+(typeof v==='string'&&/^\s*[=+@\-＝＋＠－]/u.test(v)?"'":'')+String(v).replaceAll('"','""')+'"').join(',')).join('\r\n')
+export function scoreCSV(g, s) {
+  check(s.done && g.stage === endStage(g));
+  const { rows, result } = settle(g, s.locks);
+  const data = rows
+    ? [
+        ['排名', '选手', '型号', '识别', '隐藏', '奖励', '总分'],
+        ...rows.map((x) => [x.rank, x.p, person(g, x.p).name, x.detect, x.hide, x.bonus, x.total]),
+      ]
+    : [['双人对决', result], ...s.ls.map((p) => [p, person(g, p).name])];
+  return (
+    '\uFEFF' +
+    data
+      .map((row) =>
+        row
+          .map(
+            (v) =>
+              '"' +
+              (typeof v === 'string' && /^\s*[=+@\-＝＋＠－]/u.test(v) ? "'" : '') +
+              String(v).replaceAll('"', '""') +
+              '"',
+          )
+          .join(','),
+      )
+      .join('\r\n')
+  );
 }

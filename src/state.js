@@ -1,108 +1,192 @@
-import {alphabet,opening,letters,person,check,clean,integer,validText,line,names,code,endStage} from './rules.js'
-export function state(g){
- const ls=letters(g),locks=Object.fromEntries(ls.map(p=>[p,{}])),last={},read={}
- const chat=[{round:1,by:'主持人',text:opening}]
- return {ls,locks,last,read,chat,turn:0,done:false,round:1,position:1,p:g.orders[0][0]}
+import {
+  opening,
+  letters,
+  person,
+  check,
+  clean,
+  integer,
+  validText,
+  line,
+  names,
+  endStage,
+} from './rules.js';
+export function state(g) {
+  const ls = letters(g),
+    locks = Object.fromEntries(ls.map((p) => [p, {}])),
+    last = {},
+    read = {};
+  const chat = [{ round: 1, by: '主持人', text: opening }];
+  return { ls, locks, last, read, chat, turn: 0, done: false, round: 1, position: 1, p: g.orders[0][0] };
 }
-export const turnId=(g,s)=>g.code+'-R'+String(s.round).padStart(2,'0')+'-T'+String(s.position).padStart(2,'0')+'-'+s.p+'-'+g.revision
-export const canLock=(g,s)=>(g.duel||s.round>1)&&s.round<g.rounds
-export function exact(o,keys){
- check(o&&typeof o==='object'&&!Array.isArray(o),'需要一个 JSON 对象')
- const all=keys.split(' ')
- for(const k of Object.keys(o))check(all.includes(k),'未知字段 '+k)
- for(const k of all)check(Object.hasOwn(o,k),'缺少字段 '+k)
+export const turnId = (g, s) =>
+  g.code +
+  '-R' +
+  String(s.round).padStart(2, '0') +
+  '-T' +
+  String(s.position).padStart(2, '0') +
+  '-' +
+  s.p +
+  '-' +
+  g.revision;
+export const canLock = (g, s) => (g.duel || s.round > 1) && s.round < g.rounds;
+export function exact(o, keys) {
+  check(o && typeof o === 'object' && !Array.isArray(o), '需要一个 JSON 对象');
+  const all = keys.split(' ');
+  for (const k of Object.keys(o)) check(all.includes(k), '未知字段 ' + k);
+  for (const k of all) check(Object.hasOwn(o, k), '缺少字段 ' + k);
 }
-export function validate(g,s,o){
- exact(o,'turnId player public guesses lock note')
- check(o.player===s.p,'选手不符，请切回正确窗口')
- check(o.turnId===turnId(g,s),'编号过期或不符，请重新复制')
- check(validText(o.public,200),'公开发言应为 1～200 字，不可含隐藏控制符')
- check(!/秘密判断|私下判断|秘密猜测|私有判断|["“](?:guesses|note|lock|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(o.public),'疑似含私密段或 JSON，请校正公开字段')
- check(validText(o.note,120,true),'理由最多 120 字，不可含隐藏控制符')
- check(Array.isArray(o.guesses),'guesses 须为数组')
- const targets=new Set(),used=new Set()
- const guesses=o.guesses.map(x=>{
- exact(x,'target model confidence')
- const {target,confidence}=x
- check(s.ls.includes(target)&&target!==s.p,'目标无效或自猜')
- check(!targets.has(target),target+' 目标重复');targets.add(target)
- const model=typeof x.model==='string'&&g.pool.find(y=>clean(y)===clean(x.model))
- check(model&&model!==person(g,s.p).name,target+' 型号未知或选择了自己')
- check(!used.has(model),target+' 型号重复');used.add(model)
- check(integer(confidence,0,100),target+' 置信度须为 0～100 整数')
- check(!s.locks[s.p][target]||s.locks[s.p][target].model===model,target+' 已锁定，不可更改')
- return {target,model,confidence}
- })
- for(const p of s.ls)check(p===s.p||targets.has(p),'漏猜选手 '+p)
- if(o.lock!==null){
- check(canLock(g,s),'本轮 lock 必须为 null')
- check(targets.has(o.lock)&&!s.locks[s.p][o.lock],'锁定目标错误或已经锁定')
- }
- return {...o,guesses}
+export function validate(g, s, o) {
+  exact(o, 'turnId player public guesses lock note');
+  check(o.player === s.p, '选手不符，请切回正确窗口');
+  check(o.turnId === turnId(g, s), '编号过期或不符，请重新复制');
+  check(validText(o.public, 200), '公开发言应为 1～200 字，不可含隐藏控制符');
+  check(
+    !/秘密判断|私下判断|秘密猜测|私有判断|(?:guesses|note|lock|turnId|confidence|私密|锁定|置信度|理由)\s*[：:]|["“](?:guesses|note|lock|turnId|confidence|public)["”]\s*[:：]|\{[\s\S]*[：:][\s\S]*\}/iu.test(
+      o.public,
+    ),
+    '疑似含私密段或 JSON，请校正公开字段',
+  );
+  check(validText(o.note, 120, true), '理由最多 120 字，不可含隐藏控制符');
+  check(Array.isArray(o.guesses), 'guesses 须为数组');
+  const targets = new Set(),
+    used = new Set();
+  const guesses = o.guesses.map((x) => {
+    exact(x, 'target model confidence');
+    const { target, confidence } = x;
+    check(s.ls.includes(target) && target !== s.p, '目标无效或自猜');
+    check(!targets.has(target), target + ' 目标重复');
+    targets.add(target);
+    const model = typeof x.model === 'string' && g.pool.find((y) => clean(y) === clean(x.model));
+    check(model && model !== person(g, s.p).name, target + ' 型号未知或选择了自己');
+    check(!used.has(model), target + ' 型号重复');
+    used.add(model);
+    check(integer(confidence, 0, 100), target + ' 置信度须为 0～100 整数');
+    check(!s.locks[s.p][target] || s.locks[s.p][target].model === model, target + ' 已锁定，不可更改');
+    return { target, model, confidence };
+  });
+  for (const p of s.ls) check(p === s.p || targets.has(p), '漏猜选手 ' + p);
+  if (o.lock !== null) {
+    check(canLock(g, s), '本轮 lock 必须为 null');
+    check(targets.has(o.lock) && !s.locks[s.p][o.lock], '锁定目标错误或已经锁定');
+  }
+  return { ...o, guesses };
 }
 // Only the event log is persisted. All progress, read offsets and locks derive from it.
-export function apply(g,s,e){
- check(!s.done,'比赛已结束')
- const {p,round,ls}=s
- if(e.type==='host'){
- exact(e,'type text');check(validText(e.text,200),'公告应为 1～200 字')
- s.chat.push({round,by:'主持人',text:e.text});return
- }
- check(e.type==='reply'||e.type==='absent')
- const absent=e.type==='absent'
- exact(e,absent?'type player':'type player reply')
- check(e.player===p,'出场顺序有误')
- if(!absent)e.reply=validate(g,s,e.reply)
- const o=absent?s.last[p]:e.reply
- s.chat.push({round,by:p,text:absent?'本次缺席':o.public,absent})
- if(!absent){s.last[p]=o;s.read[p]=s.chat.length}
- for(const target of ls){
- if(target===p||s.locks[p][target])continue
- if(round===g.rounds||(!absent&&o.lock===target)){
- const guess=o?.guesses.find(x=>x.target===target)
- s.locks[p][target]={target,model:guess?.model??null,confidence:guess?.confidence??null,round,
- source:absent?(guess?'代交':'未答'):round===g.rounds?'定稿':'主动'}
- }
- }
- s.turn++
- if(s.turn%ls.length===0&&(round===g.rounds||(g.duel&&ls.some(x=>Object.keys(s.locks[x]).length)))){
- s.done=true;s.p=null;return
- }
- s.round=Math.floor(s.turn/ls.length)+1;s.position=s.turn%ls.length+1;s.p=g.orders[s.round-1][s.position-1]
+export function apply(g, s, e) {
+  check(!s.done, '比赛已结束');
+  const { p, round, ls } = s;
+  if (e.type === 'host') {
+    exact(e, 'type text');
+    check(validText(e.text, 200), '公告应为 1～200 字');
+    s.chat.push({ round, by: '主持人', text: e.text });
+    return;
+  }
+  check(e.type === 'reply' || e.type === 'absent');
+  const absent = e.type === 'absent';
+  exact(e, absent ? 'type player' : 'type player reply');
+  check(e.player === p, '出场顺序有误');
+  if (!absent) e.reply = validate(g, s, e.reply);
+  const o = absent ? s.last[p] : e.reply;
+  s.chat.push({ round, by: p, text: absent ? '本次缺席' : o.public, absent });
+  if (!absent) {
+    s.last[p] = o;
+    s.read[p] = s.chat.length;
+  }
+  for (const target of ls) {
+    if (target === p || s.locks[p][target]) continue;
+    if (round === g.rounds || (!absent && o.lock === target)) {
+      const guess = o?.guesses.find((x) => x.target === target);
+      s.locks[p][target] = {
+        target,
+        model: guess?.model ?? null,
+        confidence: guess?.confidence ?? null,
+        round,
+        source: absent ? (guess ? '代交' : '未答') : round === g.rounds ? '定稿' : '主动',
+      };
+    }
+  }
+  s.turn++;
+  if (
+    s.turn % ls.length === 0 &&
+    (round === g.rounds || (g.duel && ls.some((x) => Object.keys(s.locks[x]).length)))
+  ) {
+    s.done = true;
+    s.p = null;
+    return;
+  }
+  s.round = Math.floor(s.turn / ls.length) + 1;
+  s.position = (s.turn % ls.length) + 1;
+  s.p = g.orders[s.round - 1][s.position - 1];
 }
-export function add(g,s,e){
- check(!g.paused&&!g.aborted,'当前不可提交')
- check(g.events.length<5000,'事件过多')
- apply(g,s,e);g.events.push(e);g.revision++
+export function add(g, s, e) {
+  check(!g.paused && !g.aborted, '当前不可提交');
+  check(g.events.length < 5000, '事件过多');
+  apply(g, s, e);
+  g.events.push(e);
+  g.revision++;
 }
-export function replay(g){
- const s=state(g)
- let previous=-1
- for(const e of g.events){
- const rev=e.type==='reply'?Number(e.reply.turnId.split('-').at(-1)):previous+1
- check(integer(rev,previous+1,g.revision-1),'事件编号冲突')
- apply({...g,revision:rev},s,e);previous=rev
- }
- return s
+export function replay(g) {
+  const s = state(g);
+  let previous = -1;
+  for (const e of g.events) {
+    const rev = e.type === 'reply' ? Number(e.reply.turnId.split('-').at(-1)) : previous + 1;
+    check(integer(rev, previous + 1, g.revision - 1), '事件编号冲突');
+    apply({ ...g, revision: rev }, s, e);
+    previous = rev;
+  }
+  return s;
 }
-export function undo(g){
- check(g.events.length&&!g.aborted,'没有可撤销的记录')
- g.events.pop();g.revision++;g.stage=0;return replay(g)
+export function undo(g) {
+  check(g.events.length && !g.aborted, '没有可撤销的记录');
+  g.events.pop();
+  g.revision++;
+  g.stage = 0;
+  return replay(g);
 }
-export function restore(g){
- exact(g,'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage')
- check(g.version===1&&g.kind==='host'&&g.rules==='v1','不兼容的存档版本')
- check(typeof g.id==='string'&&/^[a-f0-9-]{36}$/.test(g.id)&&typeof g.code==='string'&&/^[A-F0-9]{8}$/.test(g.code))
- check([g.duel,g.demo,g.paused,g.aborted].every(b=>typeof b==='boolean'))
- check(line(g.title,60)&&integer(g.rounds,3,30)&&integer(g.revision,0,10000000))
- check(Array.isArray(g.players)&&Array.isArray(g.pool)&&Array.isArray(g.orders)&&Array.isArray(g.events)&&g.events.length<=5000)
- const ls=letters(g),n=g.players.length
- check(g.duel?n===2&&integer(g.pool.length,6,100):integer(n,3,26)&&g.pool.length===n)
- names(g.pool)
- names(g.players.map(x=>{exact(x,'name memo');check(g.pool.includes(x.name)&&(x.memo===''||line(x.memo,160)));return x.name}))
- check(validColors(g.colors,n)&&g.orders.length===g.rounds&&g.orders.every(a=>Array.isArray(a)&&a.length===n&&new Set(a).size===n&&a.every(p=>ls.includes(p))),'排表或头像无效')
- const s=replay(g)
- check(integer(g.stage,0,s.done?endStage(g):0)&&!(s.done&&(g.paused||g.aborted)))
- return s
+export function restore(g) {
+  exact(
+    g,
+    'version kind rules id code title duel demo rounds players pool colors orders events revision paused aborted stage',
+  );
+  check(g.version === 1 && g.kind === 'host' && g.rules === 'v1', '不兼容的存档版本');
+  check(
+    typeof g.id === 'string' &&
+      /^[a-f0-9-]{36}$/.test(g.id) &&
+      typeof g.code === 'string' &&
+      /^[A-F0-9]{8}$/.test(g.code),
+  );
+  check([g.duel, g.demo, g.paused, g.aborted].every((b) => typeof b === 'boolean'));
+  check(line(g.title, 60) && integer(g.rounds, 3, 30) && integer(g.revision, 0, 10000000));
+  check(
+    Array.isArray(g.players) &&
+      Array.isArray(g.pool) &&
+      Array.isArray(g.orders) &&
+      Array.isArray(g.events) &&
+      g.events.length <= 5000,
+  );
+  const ls = letters(g),
+    n = g.players.length;
+  check(g.duel ? n === 2 && integer(g.pool.length, 6, 100) : integer(n, 3, 26) && g.pool.length === n);
+  names(g.pool);
+  names(
+    g.players.map((x) => {
+      exact(x, 'name memo');
+      check(g.pool.includes(x.name) && (x.memo === '' || line(x.memo, 160)));
+      return x.name;
+    }),
+  );
+  check(
+    validColors(g.colors, n) &&
+      g.orders.length === g.rounds &&
+      g.orders.every(
+        (a) =>
+          Array.isArray(a) && a.length === n && new Set(a).size === n && a.every((p) => ls.includes(p)),
+      ),
+    '排表或头像无效',
+  );
+  const s = replay(g);
+  check(integer(g.stage, 0, s.done ? endStage(g) : 0) && !(s.done && (g.paused || g.aborted)));
+  return s;
 }
-export const validColors=(a,n)=>Array.isArray(a)&&a.length===n&&new Set(a).size===n&&a.every(x=>integer(x,0,25))
+export const validColors = (a, n) =>
+  Array.isArray(a) && a.length === n && new Set(a).size === n && a.every((x) => integer(x, 0, 25));

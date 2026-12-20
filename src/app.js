@@ -1,348 +1,976 @@
 // The spectator entry returns before any storage access or host initialization.
-const root=$('app')
-if(location.hash.startsWith('#screen-')){
- document.title='AI 假面聊天室 · 观众'
- const token=location.hash.slice(8)
- let stamp=0
- function empty(){root.innerHTML='<div class="empty">等待主持台同步…</div>'}
- empty()
- window.onmessage=e=>{
- if(e.source!==window.opener||!window.opener||e.data?.token!==token)return
- stamp=Date.now()
- if(e.data.frame)paintScreen(e.data.frame)
- else if(!e.data.ping)empty()
- }
- function request(){window.opener?.postMessage({ready:token},'*')}
- request()
- setInterval(()=>{if(Date.now()-stamp>3500){empty();request()}},1200)
- root.ondblclick=()=>document.documentElement.requestFullscreen().catch(()=>{})
-}else host()
+const root = $('app');
+if (location.hash === '#clean') {
+  root.innerHTML = '<div class="empty">纯净画面已暂停 · 双击返回主持台</div>';
+  root.ondblclick = () => {
+    location.hash = '';
+    location.reload();
+  };
+} else if (location.hash.startsWith('#screen-')) {
+  document.title = 'AI 假面聊天室 · 观众';
+  const token = location.hash.slice(8);
+  let stamp = 0;
+  function empty() {
+    root.innerHTML = '<div class="empty">等待主持台同步…</div>';
+  }
+  empty();
+  let port;
+  function receive(e) {
+    if (e.data?.token !== token) return;
+    stamp = Date.now();
+    if (e.data.frame) paintScreen(e.data.frame);
+    else if (!e.data.ping) empty();
+  }
+  function request() {
+    if (!window.opener) return;
+    port?.close();
+    const channel = new MessageChannel();
+    port = channel.port1;
+    port.onmessage = receive;
+    window.opener.postMessage({ ready: token }, '*', [channel.port2]);
+  }
+  request();
+  setInterval(() => {
+    if (Date.now() - stamp > 3500) {
+      empty();
+      request();
+    }
+  }, 1200);
+  root.ondblclick = () => document.documentElement.requestFullscreen().catch(() => {});
+} else host();
 
-function host(){
- const fresh=()=>({label:'我的名单',slots:Array.from({length:12},(_,i)=>({enabled:i<6,name:'',memo:''})),title:'假面之夜',duel:false,rounds:10,extras:'',draw:false})
- let db={games:[],draft:fresh(),templates:[],current:null},g,s,mode='lobby',screen,token,cleanView=false,
- analysis=false,broadcast=false,frame=null,manual=false,parsed=null,saveIssue='',reserve=false,timer,toastTimer,play,filter='',lastPage=''
- try{const saved=loadDB();if(saved)db=saved;else saveIssue='此路径无存档。若移动过文件，请导入完整备份。'}catch{saveIssue='无法读取存档，请导入备份并手动导出。'}
- const click=(id,fn)=>{if($(id))$(id).onclick=()=>{try{fn()}catch(err){toast(err.message)}}}
- const set=(id,html)=>{if($(id))$(id).innerHTML=html}
- const val=id=>$(id).value
- function toast(msg){
- clearTimeout(toastTimer)
- $('toast')?.remove();const el=document.createElement('div');el.id='toast';el.setAttribute('role','status');el.textContent=msg;document.body.append(el)
- toastTimer=setTimeout(()=>el.remove(),4300)
- }
- function save(){
- try{saveDB(db);saveIssue=''}catch(err){saveIssue='未保存 · '+(err.message.includes('其他窗口')?err.message:'存储不可用或已满，请手动导出')}
- set('saved',saveStatus())
- }
- const saveStatus=()=>saveIssue?'<span class="bad">'+esc(saveIssue)+'</span>':'<span class="ok">● 已自动保存</span>'
- function modal(title,content){
- $('modal')?.remove()
- const el=document.createElement('dialog');el.id='modal'
- el.innerHTML='<div class="row"><h2 class="grow">'+esc(title)+'</h2>'+btn('close','关闭')+'</div>'+content
- document.body.append(el);el.showModal();click('close',()=>el.remove())
- }
- function header(actions){
- return `<header>${logo}<span class="grow" id="saved">${saveStatus()}</span>${actions}
- <input hidden type="file" id="file" accept=".json">${btn('import','导入')}</header>`
- }
- function bindImport(){
- click('import',()=>$('file').click())
- $('file').onchange=async()=>{
- const file=$('file').files[0];if(!file)return
- try{
- check(file.size<32*1024*1024,'文件过大')
- const x=parseJSON(await file.text())
- if(x.kind==='public'){startReplay(readPublic(x),true);return}
- restore(x)
- const conflict=db.games.some(a=>a.id===x.id)
- if(conflict){x.id=uid();x.title=x.title.slice(0,54)+' · 副本'}
- openGame(x,true);toast(conflict?'同 ID，已作为副本导入':'完整存档已恢复')
- }catch(err){toast('导入失败，原局已保留 · '+err.message)}
- finally{if($('file'))$('file').value=''}
- }
- }
- function openGame(game,insert=false){
- g=game;s=restore(g);if(insert)db.games.unshift(g)
- db.current=g.id;analysis=broadcast=false;mode='game';filter='';save();render(false)
- }
- function lobby(){
- mode='lobby';db.current=null;g=s=null;broadcast=analysis=false;frame=null;sync()
- const d=db.draft
- const seat=(x,i)=>`<div class="seat ${x.enabled?'enabled':''}">
- <label><input type="checkbox" id="on${i}" ${x.enabled?'checked':''}> ${String(i+1).padStart(2,'0')}</label>
- <input id="name${i}" aria-label="席位 ${i+1} 型号" placeholder="模型名称与版本" maxlength="100" value="${esc(x.name)}">
- <input id="memo${i}" aria-label="席位 ${i+1} 备注" placeholder="窗口备注 · 仅主持人" maxlength="160" value="${esc(x.memo)}">
- ${btn('clear'+i,'×','icon','aria-label="清空席位 '+(i+1)+'"')}</div>`
- root.innerHTML=header(btn('demo','体验演示局','soft')+btn('history','我的对局 · '+db.games.length))+
- `<div class="lobby"><section class="hero"><div><small>AI MASQUERADE　/　游戏大厅</small><h1>谁藏在面具后？</h1><p>你来主持，AI 来猜。复制发言，开启一场匿名群聊。</p></div><div class="art">${[1,4,0,2,3].map(x=>bot(x)).join('')}</div></section>
- <div class="setup"><section class="panel"><div class="row wrap"><h2 class="grow">参赛席位</h2>${btn('example','示例名单','soft')}${btn('bulk','批量粘贴')}${btn('templates','名单模板')}</div>
+function host() {
+  const fresh = () => ({
+    label: '我的名单',
+    slots: Array.from({ length: 12 }, (_, i) => ({ enabled: i < 6, name: '', memo: '' })),
+    title: '假面之夜',
+    duel: false,
+    rounds: 10,
+    extras: '',
+    draw: false,
+  });
+  let db = { games: [], draft: fresh(), templates: [], current: null },
+    g,
+    s,
+    mode = 'lobby',
+    screen,
+    token,
+    cleanView = false,
+    analysis = false,
+    broadcast = false,
+    frame = null,
+    manual = false,
+    parsed = null,
+    saveIssue = '',
+    reserve = false,
+    timer,
+    toastTimer,
+    play,
+    filter = '';
+  try {
+    const saved = loadDB();
+    if (saved) db = saved;
+    else saveIssue = '此路径无存档。若移动过文件，请导入完整备份。';
+  } catch {
+    saveIssue = '无法读取存档，请导入备份并手动导出。';
+  }
+  const click = (id, fn) => {
+    if ($(id))
+      $(id).onclick = () => {
+        try {
+          fn();
+        } catch (err) {
+          toast(err.message);
+        }
+      };
+  };
+  const set = (id, html) => {
+    if ($(id)) $(id).innerHTML = html;
+  };
+  const val = (id) => $(id).value;
+  function toast(msg) {
+    clearTimeout(toastTimer);
+    $('toast')?.remove();
+    const el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    el.textContent = msg;
+    ($('modal')?.open ? $('modal') : document.body).append(el);
+    toastTimer = setTimeout(() => el.remove(), 4300);
+  }
+  function save() {
+    try {
+      saveDB(db);
+      saveIssue = '';
+    } catch (err) {
+      saveIssue =
+        '未保存 · ' + (err.message.includes('其他窗口') ? err.message : '存储不可用或已满，请手动导出');
+    }
+    set('saved', saveStatus());
+  }
+  const saveStatus = () =>
+    saveIssue
+      ? '<span class="bad">' + esc(saveIssue) + '</span>'
+      : '<span class="ok">● 已自动保存</span>';
+  function modal(title, content) {
+    $('toast')?.remove();
+    $('modal')?.remove();
+    const el = document.createElement('dialog');
+    el.id = 'modal';
+    el.innerHTML =
+      '<div class="row"><h2 class="grow">' +
+      esc(title) +
+      '</h2>' +
+      btn('close', '关闭') +
+      '</div>' +
+      content;
+    document.body.append(el);
+    el.onclose = () => el.remove();
+    el.showModal();
+    click('close', () => el.remove());
+  }
+  function header(actions) {
+    return `<header>${logo}<span class="grow" id="saved">${saveStatus()}</span>${actions}
+ <input hidden type="file" id="file" accept=".json">${btn('import', '导入')}</header>`;
+  }
+  function bindImport() {
+    click('import', () => $('file').click());
+    $('file').onchange = async () => {
+      const file = $('file').files[0];
+      if (!file) return;
+      try {
+        check(file.size < 32 * 1024 * 1024, '文件过大');
+        const x = parseJSON(await file.text());
+        if (x.kind === 'public') {
+          startReplay(readPublic(x), true);
+          return;
+        }
+        restore(x);
+        const conflict = db.games.some((a) => a.id === x.id);
+        if (conflict) {
+          x.id = uid();
+          x.title = x.title.slice(0, 54) + ' · 副本';
+        }
+        openGame(x, true);
+        toast(conflict ? '同 ID，已作为副本导入' : '完整存档已恢复');
+      } catch (err) {
+        toast('导入失败，原局已保留 · ' + err.message);
+      } finally {
+        if ($('file')) $('file').value = '';
+      }
+    };
+  }
+  function openGame(game, insert = false) {
+    g = game;
+    s = restore(g);
+    if (insert) db.games.unshift(g);
+    $('toast')?.remove();
+    db.current = g.id;
+    analysis = broadcast = false;
+    mode = 'game';
+    filter = '';
+    save();
+    render(false);
+  }
+  function lobby() {
+    $('toast')?.remove();
+    mode = 'lobby';
+    db.current = null;
+    g = s = null;
+    broadcast = analysis = false;
+    frame = null;
+    sync();
+    const d = db.draft;
+    const seat = (x, i) => `<div class="seat ${x.enabled ? 'enabled' : ''}">
+ <label><input type="checkbox" id="on${i}" ${x.enabled ? 'checked' : ''}> ${String(i + 1).padStart(2, '0')}</label>
+ <input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="模型名称与版本" maxlength="100" value="${esc(x.name)}">
+ <input id="memo${i}" aria-label="席位 ${i + 1} 备注" placeholder="窗口备注 · 仅主持人" maxlength="160" value="${esc(x.memo)}">
+ ${btn('clear' + i, '×', 'icon', 'aria-label="清空席位 ' + (i + 1) + '"')}</div>`;
+    root.innerHTML =
+      header(btn('demo', '体验演示局', 'soft') + btn('history', '我的对局 · ' + db.games.length)) +
+      `<div class="lobby"><section class="hero"><div><small>AI MASQUERADE　/　游戏大厅</small><h1>谁藏在面具后？</h1><p>你来主持，AI 来猜。复制发言，开启一场匿名群聊。</p></div><div class="art">${[1, 4, 0, 2, 3].map((x) => bot(x)).join('')}</div></section>
+ <div class="setup"><section class="panel"><div class="row wrap"><h2 class="grow">参赛席位</h2>${btn('example', '示例名单', 'soft')}${btn('bulk', '批量粘贴')}${btn('templates', '名单模板')}</div>
  <p id="summary"></p>
  <div class="seat labels"><b>启用</b><b>真实型号</b><b>窗口备注</b></div>
- ${d.slots.slice(0,6).map(seat).join('')}
- <details id="reserve" ${reserve?'open':''}><summary>备用席位 · ${d.slots.length-6}</summary>${d.slots.slice(6).map((x,i)=>seat(x,i+6)).join('')}</details>
- ${d.slots.length<26?btn('more','＋ 添加席位','link'):''}</section>
+ ${d.slots.slice(0, 6).map(seat).join('')}
+ <details id="reserve" ${reserve ? 'open' : ''}><summary>备用席位 · ${d.slots.length - 6}</summary>${d.slots
+   .slice(6)
+   .map((x, i) => seat(x, i + 6))
+   .join('')}</details>
+ ${d.slots.length < 26 ? btn('more', '＋ 添加席位', 'link') : ''}</section>
  <section class="panel settings"><h2>本局设置</h2><label>公开局名<input id="title" maxlength="60" value="${esc(d.title)}"></label>
- <label>比赛模式</label><div class="switch">${btn('multi','标准群聊',d.duel?'':'active')}${btn('duel','双人对决',d.duel?'active':'')}</div>
- ${d.duel?`<label><input type="checkbox" id="draw" ${d.draw?'checked':''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>`:''}
+ <label>比赛模式</label><div class="switch">${btn('multi', '标准群聊', d.duel ? '' : 'active')}${btn('duel', '双人对决', d.duel ? 'active' : '')}</div>
+ ${d.duel ? `<label><input type="checkbox" id="draw" ${d.draw ? 'checked' : ''}> 从启用席随机抽两名</label><p>未抽中的已启用型号也进入候选池。指定出场时只启用两位。</p><label>仅干扰型号 · 每行一个<textarea id="extras" rows="4" placeholder="合计至少 6 个不同型号">${esc(d.extras)}</textarea></label>` : ''}
  <label>比赛轮数 <small>3 – 30 轮</small><input id="rounds" type="number" min="3" max="30" value="${esc(d.rounds)}"></label>
  <div class="tip"><b>开局前准备</b><p>每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
- ${btn('start','抽签并开局　→','primary full')}${btn('rules','查看比赛规则','link full')}</section></div></div>`
- bindImport()
- const summary=()=>{
- const count=d.slots.filter(x=>x.enabled&&x.name.trim()).length,n=d.duel&&d.draw?Math.min(2,count):count
- set('summary','本局 <b>'+n+'</b> 人 · 备用 '+d.slots.filter(x=>!x.enabled).length+' 位 · 共 '+n*(Number(d.rounds)||0)+' 次发言')
- }
- summary()
- $('reserve').ontoggle=()=>reserve=$('reserve').open
- d.slots.forEach((x,i)=>{
- for(const k of ['on','name','memo']){
- const el=$(k+i)
- el.oninput=()=>{if(k==='on'){x.enabled=el.checked;el.closest('.seat').classList.toggle('enabled',x.enabled)}else x[k]=el.value;summary();save()}
- el.onpaste=e=>{if(k!=='on'&&/[\r\n]/.test(e.clipboardData.getData('text/plain'))){e.preventDefault();toast('席位 '+(i+1)+' 不能含换行，请用批量粘贴')}}
- }
- click('clear'+i,()=>{Object.assign(x,{name:'',memo:'',enabled:false});save();lobby()})
- })
- for(const k of ['title','rounds','extras','draw'])if($(k))$(k).oninput=()=>{d[k]=k==='draw'?$(k).checked:k==='rounds'?+val(k):val(k);summary();save()}
- for(const id of ['multi','duel'])click(id,()=>{if(d.duel!==(id==='duel')){d.duel=id==='duel';d.rounds=d.duel?6:10;save();lobby()}})
- click('more',()=>{reserve=true;d.slots.push({enabled:false,name:'',memo:''});save();lobby()})
- click('example',()=>{
- if(d.slots.some(x=>x.name||x.memo)&&!confirm('替换当前草稿？已保存的模板与对局不受影响。'))return
- db.draft=fresh();examples.forEach((name,i)=>db.draft.slots[i].name=name);save();lobby()
- })
- click('bulk',()=>{
- modal('批量填入型号','<p>从第一个席位开始覆盖名称，保留原启用状态。新增席位默认停用。</p><textarea id="batch" rows="9" placeholder="每行一个型号"></textarea>'+btn('fill','写入席位','primary'))
- click('fill',()=>{
- const values=names(val('batch').trim().split(/\r?\n/));check(values.length<=26,'最多 26 席')
- values.forEach((name,i)=>{d.slots[i]??={enabled:false,memo:''};d.slots[i].name=name})
- reserve=values.length>6;$('modal').remove();save();lobby()
- })
- })
- click('templates',()=>{
- modal('名单模板','<div class="row"><input id="label" maxlength="60" value="'+esc(d.label)+'">'+btn('store','另存模板','primary')+btn('fresh','新建')+'</div>'+db.templates.map((t,i)=>'<article class="row"><b class="grow">'+esc(t.label)+'</b>'+btn('use'+i,'使用')+btn('del'+i,'删除')+'</article>').join(''))
- const use=t=>{db.draft=structuredClone(t);$('modal').remove();save();lobby()}
- click('fresh',()=>use(fresh()))
- click('store',()=>{check(line(val('label'),60),'请填写模板名');d.label=val('label');db.templates.unshift(structuredClone(d));use(d);toast('已保存名单及备用位')})
- db.templates.forEach((t,i)=>{click('use'+i,()=>use(t));click('del'+i,()=>{if(confirm('删除该模板？')){db.templates.splice(i,1);save();$('templates').click()}})})
- })
- click('history',()=>modalGames())
- click('demo',()=>{const game=create({title:'午夜电台',demo:true,slots:examples.map(name=>({enabled:true,name}))});simulate(game,6);openGame(game,true)})
- click('rules',()=>modal('比赛规则','<p>'+esc(rules({...d,players:d.slots.filter(x=>x.enabled),rounds:integer(d.rounds,3,30)?d.rounds:10}))+'</p>'))
- click('start',()=>{
- const game=create({...d,extras:d.duel?d.extras.split(/\r?\n/).filter(x=>x.trim()):[]})
- modal('核对抽签 · 仅主持人可见',game.players.map((x,i)=>'<div class="row">'+avatar(game,alphabet[i])+'<b>'+alphabet[i]+' · '+esc(x.name)+'</b> '+esc(x.memo)+'</div>').join('')+'<p>开局后名单、顺序和轮数固定。请勿将这里的映射发给选手。</p>'+btn('redraw','重新抽签')+btn('begin','确认开局','primary'))
- click('redraw',()=>$('start').click());click('begin',()=>{$('modal').remove();openGame(game,true)})
- })
- }
- function modalGames(){
- modal('我的对局',db.games.map((x,i)=>`<article><b>${tag(x)}${esc(x.title)}</b><p>${x.players.length} 人 · ${x.aborted?'已终止':restore(x).done?'已完赛':'进行中'} · ${x.events.length} 条记录</p><div class="row wrap">${btn('go'+i,'继续','primary')}${btn('rename'+i,'重命名')}${btn('again'+i,'再来一局')}${btn('remove'+i,'删除')}</div></article>`).join('')||'<p>尚无对局</p>')
- db.games.forEach((x,i)=>{
- click('go'+i,()=>{$('modal').remove();openGame(x)})
- click('rename'+i,()=>{const name=prompt('公开局名',x.title);if(name===null)return;check(line(name,60),'局名无效');x.title=name;save();modalGames()})
- click('again'+i,()=>{const d=fresh();Object.assign(d,{title:x.title,duel:x.duel,rounds:x.rounds,extras:x.pool.filter(y=>!x.players.some(z=>z.name===y)).join('\n')})
- d.slots.forEach(y=>y.enabled=false);x.players.forEach((y,j)=>d.slots[j]={...y,enabled:true});db.draft=d;$('modal').remove();save();lobby()})
- click('remove'+i,()=>{if(confirm('确定删除该局？请先备份。')){db.games.splice(i,1);save();modalGames()}})
- })
- }
- function simulate(game,n){
- check(game.demo)
- const sim=restore(game),lines=['谁把群名改成午夜电台了？🌙','我点一首《明天不用上班》。','@选手 A 你这个愿望可比猜身份难多了。','那我负责天气预报，明天局部有咖啡。☕','等一下，刚刚谁说自己不喝咖啡来着？','是我。我喝冰美式，算冰水吧。','这个解释我给满分。','谁来接下一班夜间主播？','先聊聊你们最想去的城市吧。','我想去一个不用调闹钟的地方。']
- while(n--&&!sim.done){
- const p=sim.p,o=blank(game,sim),locked=Object.values(sim.locks[p]).map(x=>x.model)
- const pool=shuffle(game.pool.filter(x=>x!==person(game,p).name&&!locked.includes(x)))
- o.public=lines[sim.turn%lines.length];o.note='接话节奏很快，暂时据此判断。'
- o.guesses.forEach(x=>{x.model=sim.locks[p][x.target]?.model||pool.pop();x.confidence=random(81)+20})
- if(canLock(game,sim)&&sim.round%2===0)o.lock=o.guesses.find(x=>!sim.locks[p][x.target])?.target||null
- add(game,sim,{type:'reply',player:p,reply:o})
- }
- return sim
- }
- function sync(){if(screen&&!screen.closed)screen.postMessage({token,frame},'*')}
- window.onmessage=e=>{if(e.source===screen&&screen&&e.data?.ready===token)sync()}
- setInterval(()=>{if(screen&&!screen.closed)screen.postMessage({token,ping:true},'*')},1200)
- window.addEventListener('pagehide',()=>{frame=null;sync()})
- function showScreen(){
- token=uid();if(screen&&!screen.closed)screen.close()
- screen=window.open(location.href.split('#')[0]+'#screen-'+token,'_blank','popup,width=1280,height=720')
- if(!screen)toast('浏览器阻止弹窗，可使用纯净全屏或公开回放')
- }
- function exitClean(){
- if(!cleanView)return
- cleanView=false
- if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})
- if(mode==='play')drawReplay();else render(false)
- }
- document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement)exitClean()})
- document.addEventListener('keydown',e=>{if(e.key==='Escape')exitClean()})
- root.ondblclick=()=>{if(cleanView)exitClean()}
- function pure(){
- $('toast')?.remove();$('modal')?.remove()
- cleanView=true;paintScreen(frame)
- document.documentElement.requestFullscreen().catch(()=>{})
- }
- function controls(){
- click('screen',showScreen);click('pure',pure)
- click('backup',()=>download('主持人完整存档-含答案-'+g.code+'.json',JSON.stringify(g)))
- click('public',()=>download('匿名聊天回放.json',JSON.stringify(publicLog(g,s))))
- click('csv',()=>download('剧透-成绩.csv',scoreCSV(g,s)))
- click('home',()=>{db.current=null;save();lobby()})
- click('play',()=>startReplay(publicLog(g,s),false))
- click('rules',()=>modal('本局规则','<p>'+esc(rules(g))+'</p>'))
- }
- function privateView(){
- modal('后台记录 · 仅主持人可见','<p>真实窗口和每轮判断，请勿录屏。</p>'+s.ls.map(p=>`<details><summary>${p} · ${esc(person(g,p).name)}　${esc(person(g,p).memo)}</summary><b>锁定</b><p>${Object.values(s.locks[p]).map(x=>esc(x.target+' · '+(x.model||'未答')+' 第 '+x.round+' 轮 '+x.source)).join('<br>')||'暂无'}</p>${analysisHTML(analysisRows(g),p)}</details>`).join(''))
- }
- function side(){
- const order=g.orders[s.round-1]
- return `<aside class="panel order"><div class="row"><h3 class="grow">本轮顺序</h3><small>${s.ls.length} 人</small></div><div class="queue">
- ${order.map((p,i)=>`<div id="seat${p}" class="row ${s.p===p?'now':''}">${avatar(g,p)}<b>选手 ${p}</b><small>${i<s.position-1||s.done?'✓':s.p===p?'发言中':String(i+1).padStart(2,'0')}</small></div>`).join('')}</div>
- <div class="stack">${btn('locate','定位当前选手','link')}${btn('private','后台记录')}${btn('rules','比赛规则')}${btn('play','聊天回放')}
- <details><summary>导出与备份</summary>${btn('backup','完整存档 · 含答案','full')}${btn('public','公开聊天回放','full')}${g.stage===endStage(g)?btn('csv','成绩 CSV · 剧透','full'):''}</details></div></aside>`
- }
- function station(){
- if(g.aborted)return '<h2>对局已终止</h2><p>记录已保留，不结算。</p>'+btn('home2','返回大厅')
- if(s.done)return `<h2>${g.stage?'揭晓进度 '+g.stage+' / '+endStage(g):'等待揭晓'}</h2><p>先公开猜测，再逐个翻牌，最后公开命中与结果。</p>
- ${g.stage<endStage(g)?btn('advance',!g.stage?'展示猜测矩阵':g.stage<=s.ls.length?'翻开选手 '+s.ls[g.stage-1]:g.stage===s.ls.length+1?'公布命中与轮次':g.duel?'公布胜负':'公布排行榜','primary full'):btn('analyze',analysis?'关闭赛后分析':'赛后分析','primary full')}
- <div class="row wrap">${btn('back','上一步','',!g.stage?'disabled':'')}${btn('all','一键揭晓')}${btn('reset','重新播放')}</div>
- ${analysis?btn('broadcast',broadcast?'停止推送分析':'将分析推送给观众','soft full')+'<p>包含每轮私密判断及理由。</p>':''}
- ${!g.stage?btn('undo','撤销最后提交','link'):''}<p>成绩和公开回放可在「导出与备份」中保存。</p>`
- if(g.paused)return '<h2>比赛已暂停</h2>'+btn('pause','继续比赛','primary full')+btn('abort','终止并保留记录','link')
- const me=person(g,s.p)
- return `<div class="who row">${avatar(g,s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(me.name)}</h3>${esc(me.memo)}</div></div>
- ${btn('copy','复制给选手 '+s.p+'　↗','primary full')}<div class="row wrap">${btn('rebuild','重建当前选手上下文','link')}${btn('fix','复制纠正请求','link')}</div>
+ ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
+    bindImport();
+    const summary = () => {
+      const count = d.slots.filter((x) => x.enabled && x.name.trim()).length,
+        n = d.duel && d.draw ? Math.min(2, count) : count;
+      set(
+        'summary',
+        '本局 <b>' +
+          n +
+          '</b> 人 · 备用 ' +
+          d.slots.filter((x) => !x.enabled).length +
+          ' 位 · 共 ' +
+          n * (Number(d.rounds) || 0) +
+          ' 次发言',
+      );
+    };
+    summary();
+    $('reserve').ontoggle = () => (reserve = $('reserve').open);
+    d.slots.forEach((x, i) => {
+      for (const k of ['on', 'name', 'memo']) {
+        const el = $(k + i);
+        el.oninput = () => {
+          if (k === 'on') {
+            x.enabled = el.checked;
+            el.closest('.seat').classList.toggle('enabled', x.enabled);
+          } else x[k] = el.value;
+          summary();
+          save();
+        };
+        el.onpaste = (e) => {
+          if (k !== 'on' && /[\r\n]/.test(e.clipboardData.getData('text/plain'))) {
+            e.preventDefault();
+            toast('席位 ' + (i + 1) + ' 不能含换行，请用批量粘贴');
+          }
+        };
+      }
+      click('clear' + i, () => {
+        Object.assign(x, { name: '', memo: '', enabled: false });
+        save();
+        lobby();
+      });
+    });
+    for (const k of ['title', 'rounds', 'extras', 'draw'])
+      if ($(k))
+        $(k).oninput = () => {
+          d[k] = k === 'draw' ? $(k).checked : k === 'rounds' ? +val(k) : val(k);
+          summary();
+          save();
+        };
+    for (const id of ['multi', 'duel'])
+      click(id, () => {
+        if (d.duel !== (id === 'duel')) {
+          d.duel = id === 'duel';
+          d.rounds = d.duel ? 6 : 10;
+          save();
+          lobby();
+        }
+      });
+    click('more', () => {
+      reserve = true;
+      d.slots.push({ enabled: false, name: '', memo: '' });
+      save();
+      lobby();
+    });
+    click('example', () => {
+      if (
+        d.slots.some((x) => x.name || x.memo) &&
+        !confirm('替换当前草稿？已保存的模板与对局不受影响。')
+      )
+        return;
+      db.draft = fresh();
+      examples.forEach((name, i) => (db.draft.slots[i].name = name));
+      save();
+      lobby();
+    });
+    click('bulk', () => {
+      modal(
+        '批量填入型号',
+        '<p>从第一个席位开始覆盖名称，保留原启用状态。新增席位默认停用。</p><textarea id="batch" rows="9" placeholder="每行一个型号"></textarea>' +
+          btn('fill', '写入席位', 'primary'),
+      );
+      click('fill', () => {
+        const values = names(val('batch').trim().split(/\r?\n/));
+        check(values.length <= 26, '最多 26 席');
+        values.forEach((name, i) => {
+          d.slots[i] ??= { enabled: false, memo: '' };
+          d.slots[i].name = name;
+        });
+        reserve = values.length > 6;
+        $('modal').remove();
+        save();
+        lobby();
+      });
+    });
+    click('templates', () => {
+      modal(
+        '名单模板',
+        '<div class="row"><input id="label" maxlength="60" value="' +
+          esc(d.label) +
+          '">' +
+          btn('store', '另存模板', 'primary') +
+          btn('fresh', '新建') +
+          '</div>' +
+          db.templates
+            .map(
+              (t, i) =>
+                '<article class="row"><b class="grow">' +
+                esc(t.label) +
+                '</b>' +
+                btn('use' + i, '使用') +
+                btn('del' + i, '删除') +
+                '</article>',
+            )
+            .join(''),
+      );
+      const use = (t) => {
+        db.draft = structuredClone(t);
+        $('modal').remove();
+        save();
+        lobby();
+      };
+      click('fresh', () => use(fresh()));
+      click('store', () => {
+        check(line(val('label'), 60), '请填写模板名');
+        d.label = val('label');
+        db.templates.unshift(structuredClone(d));
+        use(d);
+        toast('已保存名单及备用位');
+      });
+      db.templates.forEach((t, i) => {
+        click('use' + i, () => use(t));
+        click('del' + i, () => {
+          if (confirm('删除该模板？')) {
+            db.templates.splice(i, 1);
+            save();
+            $('templates').click();
+          }
+        });
+      });
+    });
+    click('history', () => modalGames());
+    click('demo', () => {
+      const game = create({
+        title: '午夜电台',
+        demo: true,
+        slots: examples.map((name) => ({ enabled: true, name })),
+      });
+      simulate(game, 6);
+      openGame(game, true);
+    });
+    click('rules', () =>
+      modal(
+        '比赛规则',
+        '<p>' +
+          esc(
+            rules({
+              ...d,
+              players: d.slots.filter((x) => x.enabled),
+              rounds: integer(d.rounds, 3, 30) ? d.rounds : 10,
+            }),
+          ) +
+          '</p>',
+      ),
+    );
+    click('start', () => {
+      const game = create({
+        ...d,
+        extras: d.duel ? d.extras.split(/\r?\n/).filter((x) => x.trim()) : [],
+      });
+      modal(
+        '核对抽签 · 仅主持人可见',
+        game.players
+          .map(
+            (x, i) =>
+              '<div class="row">' +
+              avatar(game, alphabet[i]) +
+              '<b>' +
+              alphabet[i] +
+              ' · ' +
+              esc(x.name) +
+              '</b> ' +
+              esc(x.memo) +
+              '</div>',
+          )
+          .join('') +
+          '<p>开局后名单、顺序和轮数固定。请勿将这里的映射发给选手。</p>' +
+          btn('redraw', '重新抽签') +
+          btn('begin', '确认开局', 'primary'),
+      );
+      click('redraw', () => $('start').click());
+      click('begin', () => {
+        $('modal').remove();
+        openGame(game, true);
+      });
+    });
+  }
+  function modalGames() {
+    modal(
+      '我的对局',
+      db.games
+        .map(
+          (x, i) =>
+            `<article><b>${tag(x)}${esc(x.title)}</b><p>${x.players.length} 人 · ${x.aborted ? '已终止' : restore(x).done ? '已完赛' : '进行中'} · ${x.events.length} 条记录</p><div class="row wrap">${btn('go' + i, '继续', 'primary')}${btn('rename' + i, '重命名')}${btn('again' + i, '再来一局')}${btn('remove' + i, '删除')}</div></article>`,
+        )
+        .join('') || '<p>尚无对局</p>',
+    );
+    db.games.forEach((x, i) => {
+      click('go' + i, () => {
+        $('modal').remove();
+        openGame(x);
+      });
+      click('rename' + i, () => {
+        const name = prompt('公开局名', x.title);
+        if (name === null) return;
+        check(line(name, 60), '局名无效');
+        x.title = name;
+        save();
+        modalGames();
+      });
+      click('again' + i, () => {
+        const d = fresh();
+        Object.assign(d, {
+          title: x.title,
+          duel: x.duel,
+          rounds: x.rounds,
+          extras: x.pool.filter((y) => !x.players.some((z) => z.name === y)).join('\n'),
+        });
+        d.slots.forEach((y) => (y.enabled = false));
+        x.players.forEach((y, j) => (d.slots[j] = { ...y, enabled: true }));
+        db.draft = d;
+        $('modal').remove();
+        save();
+        lobby();
+      });
+      click('remove' + i, () => {
+        if (confirm('确定删除该局？请先备份。')) {
+          db.games.splice(i, 1);
+          save();
+          modalGames();
+        }
+      });
+    });
+  }
+  function simulate(game, n) {
+    check(game.demo);
+    const sim = restore(game),
+      lines = [
+        '谁把群名改成午夜电台了？🌙',
+        '我点一首《明天不用上班》。',
+        '@选手 A 你这个愿望可比猜身份难多了。',
+        '那我负责天气预报，明天局部有咖啡。☕',
+        '等一下，刚刚谁说自己不喝咖啡来着？',
+        '是我。我喝冰美式，算冰水吧。',
+        '这个解释我给满分。',
+        '谁来接下一班夜间主播？',
+        '先聊聊你们最想去的城市吧。',
+        '我想去一个不用调闹钟的地方。',
+      ];
+    while (n-- && !sim.done) {
+      const p = sim.p,
+        o = blank(game, sim),
+        locked = Object.values(sim.locks[p]).map((x) => x.model);
+      const pool = shuffle(game.pool.filter((x) => x !== person(game, p).name && !locked.includes(x)));
+      o.public = lines[sim.turn % lines.length];
+      o.note = '接话节奏很快，暂时据此判断。';
+      o.guesses.forEach((x) => {
+        x.model = sim.locks[p][x.target]?.model || pool.pop();
+        x.confidence = random(81) + 20;
+      });
+      if (canLock(game, sim) && sim.round % 2 === 0)
+        o.lock = o.guesses.find((x) => !sim.locks[p][x.target])?.target || null;
+      add(game, sim, { type: 'reply', player: p, reply: o });
+    }
+    return sim;
+  }
+  let audiencePort;
+  try {
+    token = sessionStorage.getItem('audience-token');
+  } catch {}
+  function sync() {
+    audiencePort?.postMessage({ token, frame });
+  }
+  window.onmessage = (e) => {
+    if (!token || e.data?.ready !== token || !e.ports[0] || (screen && screen !== e.source)) return;
+    screen = e.source;
+    audiencePort?.close();
+    audiencePort = e.ports[0];
+    sync();
+  };
+  setInterval(() => {
+    audiencePort?.postMessage({ token, ping: true });
+  }, 1200);
+  window.addEventListener('pagehide', () => {
+    frame = null;
+    sync();
+  });
+  function showScreen() {
+    token = uid();
+    audiencePort?.close();
+    audiencePort = null;
+    try {
+      sessionStorage.setItem('audience-token', token);
+    } catch {}
+    if (screen && !screen.closed) screen.close();
+    screen = window.open(
+      location.href.split('#')[0] + '#screen-' + token,
+      '_blank',
+      'popup,width=1280,height=720',
+    );
+    if (!screen) toast('浏览器阻止弹窗，可使用纯净全屏或公开回放');
+  }
+  function exitClean() {
+    if (!cleanView) return;
+    cleanView = false;
+    history.replaceState(null, '', location.href.split('#')[0]);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (mode === 'play') drawReplay();
+    else render(false);
+  }
+  document.addEventListener('fullscreenchange', () => {
+    if (!document.fullscreenElement) exitClean();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') exitClean();
+  });
+  root.ondblclick = () => {
+    if (cleanView) exitClean();
+  };
+  function pure() {
+    $('toast')?.remove();
+    $('modal')?.remove();
+    cleanView = true;
+    history.replaceState(null, '', '#clean');
+    paintScreen(frame);
+    document.documentElement.requestFullscreen().catch(() => {});
+  }
+  function controls() {
+    click('screen', showScreen);
+    click('pure', pure);
+    click('backup', () => download('主持人完整存档-含答案-' + g.code + '.json', JSON.stringify(g)));
+    click('public', () => download('匿名聊天回放.json', JSON.stringify(publicLog(g, s))));
+    click('csv', () => download('剧透-成绩.csv', scoreCSV(g, s)));
+    click('home', () => {
+      db.current = null;
+      save();
+      lobby();
+    });
+    click('play', () => startReplay(publicLog(g, s), false));
+    click('rules', () => modal('本局规则', '<p>' + esc(rules(g)) + '</p>'));
+  }
+  function privateView() {
+    modal(
+      '后台记录 · 仅主持人可见',
+      '<p>真实窗口和每轮判断，请勿录屏。</p>' +
+        s.ls
+          .map(
+            (p) =>
+              `<details><summary>${p} · ${esc(person(g, p).name)}　${esc(person(g, p).memo)}</summary><b>锁定</b><p>${
+                Object.values(s.locks[p])
+                  .map((x) =>
+                    esc(x.target + ' · ' + (x.model || '未答') + ' 第 ' + x.round + ' 轮 ' + x.source),
+                  )
+                  .join('<br>') || '暂无'
+              }</p>${analysisHTML(analysisRows(g), p)}</details>`,
+          )
+          .join(''),
+    );
+  }
+  function side() {
+    const order = g.orders[s.round - 1];
+    return `<aside class="panel order"><div class="row"><h3 class="grow">本轮顺序</h3><small>${s.ls.length} 人</small></div><div class="queue">
+ ${order.map((p, i) => `<div id="seat${p}" class="row ${s.p === p ? 'now' : ''}">${avatar(g, p)}<b>选手 ${p}</b><small>${i < s.position - 1 || s.done ? '✓' : s.p === p ? '发言中' : String(i + 1).padStart(2, '0')}</small></div>`).join('')}</div>
+ <div class="stack">${btn('locate', '定位当前选手', 'link')}${btn('private', '后台记录')}${btn('rules', '比赛规则')}${btn('play', '聊天回放')}
+ <details><summary>导出与备份</summary>${btn('backup', '完整存档 · 含答案', 'full')}${btn('public', '公开聊天回放', 'full')}${g.stage === endStage(g) ? btn('csv', '成绩 CSV · 剧透', 'full') : ''}</details></div></aside>`;
+  }
+  function station() {
+    if (g.aborted) return '<h2>对局已终止</h2><p>记录已保留，不结算。</p>' + btn('home2', '返回大厅');
+    if (s.done)
+      return `<h2>${g.stage ? '揭晓进度 ' + g.stage + ' / ' + endStage(g) : '等待揭晓'}</h2><p>先公开猜测，再逐个翻牌，最后公开命中与结果。</p>
+ ${g.stage < endStage(g) ? btn('advance', !g.stage ? '展示猜测矩阵' : g.stage <= s.ls.length ? '翻开选手 ' + s.ls[g.stage - 1] : g.stage === s.ls.length + 1 ? '公布命中与轮次' : g.duel ? '公布胜负' : '公布排行榜', 'primary full') : btn('analyze', analysis ? '关闭赛后分析' : '赛后分析', 'primary full')}
+ <div class="row wrap">${btn('back', '上一步', '', !g.stage ? 'disabled' : '')}${btn('all', '一键揭晓')}${btn('reset', '重新播放')}</div>
+ ${analysis ? btn('broadcast', broadcast ? '停止推送分析' : '将分析推送给观众', 'soft full') + '<p>包含每轮私密判断及理由。</p>' : ''}
+ ${!g.stage ? btn('undo', '撤销最后提交', 'link') : ''}<p>成绩和公开回放可在「导出与备份」中保存。</p>`;
+    if (g.paused)
+      return (
+        '<h2>比赛已暂停</h2>' +
+        btn('pause', '继续比赛', 'primary full') +
+        btn('abort', '终止并保留记录', 'link')
+      );
+    const me = person(g, s.p);
+    return `<div class="who row">${avatar(g, s.p)}<div><small>当前窗口 · 仅主持人可见</small><h3>选手 ${s.p}　${esc(me.name)}</h3>${esc(me.memo)}</div></div>
+ ${btn('copy', '复制给选手 ' + s.p + '　↗', 'primary full')}<div class="row wrap">${btn('rebuild', '重建当前选手上下文', 'link')}${btn('fix', '复制纠正请求', 'link')}</div>
  <label>粘贴完整回复<textarea id="raw" rows="5" placeholder="在这里粘贴 AI 回复，自动分离公开与私密内容…" spellcheck="false"></textarea></label>
- <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair','按字段校正','link')}</div>
+ <div class="row"><small id="status" class="grow" role="status">等待回复</small>${btn('repair', '按字段校正', 'link')}</div>
  <div class="preview"><small>将发到群里</small><div id="out"></div></div>
  <details id="secret"><summary>只给主持人看</summary><div id="secretText"></div></details>
  <div id="review"></div>
- ${btn('submit','确认并下一位　⌃ ↵','primary full','disabled')}
- <div class="row wrap">${btn('pause','暂停')}${btn('miss','本次缺席')}${btn('undo','撤销','',g.events.length?'':'disabled')}</div>
- ${g.demo?'<div class="row wrap">'+btn('demoRound','模拟完本轮','soft')+btn('demoAll','模拟到揭晓','soft')+'</div>':''}`
- }
- function render(keep=true){
- const old=$('feed'),y=old?.scrollTop,preserve=keep&&old&&old.scrollHeight-y-old.clientHeight>70&&!g.stage
- parsed=null;manual=false
- frame=screenData(g,s,broadcast);sync()
- if(cleanView){paintScreen(frame);return}
- const progress=g.aborted?'已终止':s.done?g.stage?'赛后揭晓':'等待揭晓':g.paused?'暂停中':'本轮第 '+s.position+' / '+s.ls.length+' 位'
- root.innerHTML=header(btn('home','大厅')+btn('screen','观众窗口','soft')+btn('pure','纯净全屏','', 'aria-label="纯净全屏，双击或 Esc 退出"'))+
- `<div class="board">${side()}<section class="panel center"><div class="room row"><div class="grow">${tag(g)}<b>${esc(g.title)}</b><p>第 ${s.round} / ${g.rounds} 轮　·　${progress}</p></div>
- ${!s.done&&!g.aborted?'<span class="tag">当前选手 '+s.p+'</span>':''}</div>
- <div id="feed" class="${g.stage?'reveal':'flow'}">${g.stage?revealHTML(analysis?screenData(g,s,true):frame):chatHTML(frame)}</div>
- ${preserve?btn('latest','↓ 有新消息','floating'):''}
- ${!g.aborted&&!s.done&&!g.paused?'<div class="compose row"><input id="hostText" placeholder="插入一句公开话题…" aria-label="主持人公告">'+btn('announce','发送公告')+'</div>':''}</section>
- <section class="panel station">${station()}</section></div>`
- $('feed').scrollTop=preserve?y:g.stage?0:$('feed').scrollHeight
- click('latest',()=>{$('feed').scrollTop=$('feed').scrollHeight;$('latest').remove()})
- click('locate',()=>{if(s.p)$('seat'+s.p).scrollIntoView({block:'nearest'})})
- if(s.p&&s.ls.length>7)$('seat'+s.p).parentNode.scrollTop=$('seat'+s.p).offsetTop-85
- bindImport();controls();click('private',privateView);click('home2',()=>$('home').click())
- const stage=n=>{g.stage=n;analysis=broadcast=false;save();render(false)}
- click('advance',()=>stage(g.stage+1));click('back',()=>stage(g.stage-1));click('all',()=>stage(endStage(g)));click('reset',()=>stage(0))
- click('analyze',()=>{analysis=!analysis;broadcast=false;render(false)})
- click('broadcast',()=>{if(broadcast||confirm('向观众展示每轮预测、置信度和私密理由？')){broadcast=!broadcast;render(false)}})
- click('demoRound',()=>{s=simulate(g,s.ls.length-s.turn%s.ls.length);save();render()})
- click('demoAll',()=>{s=simulate(g,780);save();render()})
- click('undo',()=>{if(confirm('撤销最近一条记录？外部对话无法撤回。若已转发，请为受影响的选手重建上下文。')){s=undo(g);save();render(false)}})
- click('pause',()=>{g.paused=!g.paused;save();render()})
- click('abort',()=>{if(confirm('终止本局并保留未完赛记录？')){g.aborted=true;g.paused=false;save();render()}})
- click('announce',()=>{commit({type:'host',text:val('hostText')});toast('公告已发布，旧编号失效，请重新复制')})
- click('miss',()=>{if(confirm('记录选手 '+s.p+' 本次缺席？')&&confirm('确认公开缺席并推进？末轮将按规则代交或记未答。'))commit({type:'absent',player:s.p})})
- if(!$('raw'))return
- click('copy',()=>copy(promptFor(g,s)));click('rebuild',()=>copy(promptFor(g,s,true)))
- click('fix',()=>copy('请按原规则重新提交本次回复，修正格式。只输出一个 JSON，不附解释，填齐全部目标。'+JSON.stringify(blank(g,s))))
- $('raw').oninput=preview
- $('raw').onkeydown=e=>{if(e.ctrlKey&&e.key==='Enter'){e.preventDefault();$('submit').click()}}
- click('repair',repair)
- click('submit',()=>{if(parsed&&(!parsed.manual||$('approve')?.checked))commit({type:'reply',player:s.p,reply:parsed.reply})})
- }
- function commit(e){
- add(g,s,e);save();render()
- $('copy')?.focus({preventScroll:true})
- if($('copy'))$('copy').closest('.station').scrollTop=0
- }
- async function copy(text){
- const current=turnId(g,s)
- try{await navigator.clipboard.writeText(text);if(g&&current===turnId(g,s)){toast('已复制，请发到当前选手的独立窗口');$('raw')?.focus()}}
- catch{
- if(!g||current!==turnId(g,s))return
- modal('请手动复制','<p>已选中下方文字。按 Ctrl+C 或长按复制，切换到对应对话粘贴。将整条回复粘回主持台。</p><textarea id="manual" rows="12" readonly></textarea>')
- $('manual').value=text;$('manual').select()
- }
- }
- function preview(){
- parsed=null;set('out','');set('secretText','');set('review','');$('submit').disabled=true
- try{
- if(!val('raw')){set('status','等待回复');return}
- const result=parseReply(g,s,val('raw')),o=result.reply
- parsed=result;result.manual||=manual
- set('out',esc(o.public))
- set('status','<span class="ok">✓ 已解析 · '+o.guesses.length+' 项判断</span>')
- set('secretText',o.guesses.map(x=>esc(x.target+' → '+x.model+' · '+x.confidence+'%'+(x.target===o.lock?' 锁定':''))).join('<br>')+'<p>'+esc(o.note)+'</p>')
- if(result.manual){
- $('secret').open=true
- set('review','<label><input id="approve" type="checkbox"> 已核对选手 '+s.p+'、编号和全部字段</label>')
- $('approve').onchange=()=>$('submit').disabled=!$('approve').checked
- }else $('submit').disabled=false
- }catch(e){set('status','<span class="bad">'+esc(e instanceof SyntaxError?'格式不明确，请校正或重试':e.message)+'</span>')}
- }
- function repair(){
- let o=blank(g,s),raw=val('raw')
- try{
- const x=parseJSON(raw)
- check(!x.player||x.player===s.p,'错误选手，请重新复制')
- check(!x.turnId||x.turnId===o.turnId,'旧编号，请重新复制')
- if(typeof x.public==='string')o.public=x.public
- if(typeof x.note==='string')o.note=x.note
- if(Array.isArray(x.guesses))o.guesses=o.guesses.map(y=>x.guesses.find(z=>z?.target===y.target)||y)
- o.lock=x.lock
- }catch(e){if(!(e instanceof SyntaxError))throw e}
- modal('逐项校对 · 选手 '+s.p,`<details><summary>查看原回复</summary><pre>${esc(raw)}</pre></details>
+ ${btn('submit', '确认并下一位　⌃ ↵', 'primary full', 'disabled')}
+ <div class="row wrap">${btn('pause', '暂停')}${btn('miss', '本次缺席')}${btn('undo', '撤销', '', g.events.length ? '' : 'disabled')}</div>
+ ${g.demo ? '<div class="row wrap">' + btn('demoRound', '模拟完本轮', 'soft') + btn('demoAll', '模拟到揭晓', 'soft') + '</div>' : ''}`;
+  }
+  function render(keep = true) {
+    $('toast')?.remove();
+    const old = $('feed'),
+      y = old?.scrollTop,
+      preserve = keep && old && old.scrollHeight - y - old.clientHeight > 70 && !g.stage;
+    parsed = null;
+    manual = false;
+    frame = screenData(g, s, broadcast);
+    sync();
+    if (cleanView) {
+      paintScreen(frame);
+      return;
+    }
+    const progress = g.aborted
+      ? '已终止'
+      : s.done
+        ? g.stage
+          ? '赛后揭晓'
+          : '等待揭晓'
+        : g.paused
+          ? '暂停中'
+          : '本轮第 ' + s.position + ' / ' + s.ls.length + ' 位';
+    root.innerHTML =
+      header(
+        btn('home', '大厅') +
+          btn('screen', '观众窗口', 'soft') +
+          btn('pure', '纯净全屏', '', 'aria-label="纯净全屏，双击或 Esc 退出"'),
+      ) +
+      `<div class="board">${side()}<section class="panel center"><div class="room row"><div class="grow">${tag(g)}<b>${esc(g.title)}</b><p>第 ${s.round} / ${g.rounds} 轮　·　${progress}</p></div>
+ ${!s.done && !g.aborted ? '<span class="tag">当前选手 ' + s.p + '</span>' : ''}</div>
+ <div id="feed" class="${g.stage ? 'reveal' : 'flow'}">${g.stage ? revealHTML(analysis ? screenData(g, s, true) : frame) : chatHTML(frame)}</div>
+ ${preserve ? btn('latest', '↓ 有新消息', 'floating') : ''}
+ ${!g.aborted && !s.done && !g.paused ? '<div class="compose row"><input id="hostText" placeholder="插入一句公开话题…" aria-label="主持人公告">' + btn('announce', '发送公告') + '</div>' : ''}</section>
+ <section class="panel station">${station()}</section></div>`;
+    $('feed').scrollTop = preserve ? y : g.stage ? 0 : $('feed').scrollHeight;
+    click('latest', () => {
+      $('feed').scrollTop = $('feed').scrollHeight;
+      $('latest').remove();
+    });
+    click('locate', () => {
+      if (s.p) $('seat' + s.p).scrollIntoView({ block: 'nearest' });
+    });
+    if (s.p && s.ls.length > 7) $('seat' + s.p).parentNode.scrollTop = $('seat' + s.p).offsetTop - 85;
+    bindImport();
+    controls();
+    click('private', privateView);
+    click('home2', () => $('home').click());
+    const stage = (n) => {
+      g.stage = n;
+      analysis = broadcast = false;
+      save();
+      render(false);
+    };
+    click('advance', () => stage(g.stage + 1));
+    click('back', () => stage(g.stage - 1));
+    click('all', () => stage(endStage(g)));
+    click('reset', () => stage(0));
+    click('analyze', () => {
+      analysis = !analysis;
+      broadcast = false;
+      render(false);
+    });
+    click('broadcast', () => {
+      if (broadcast || confirm('向观众展示每轮预测、置信度和私密理由？')) {
+        broadcast = !broadcast;
+        render(false);
+      }
+    });
+    click('demoRound', () => {
+      s = simulate(g, s.ls.length - (s.turn % s.ls.length));
+      save();
+      render();
+    });
+    click('demoAll', () => {
+      s = simulate(g, 780);
+      save();
+      render();
+    });
+    click('undo', () => {
+      if (confirm('撤销最近一条记录？外部对话无法撤回。若已转发，请为受影响的选手重建上下文。')) {
+        s = undo(g);
+        save();
+        render(false);
+      }
+    });
+    click('pause', () => {
+      g.paused = !g.paused;
+      save();
+      render();
+    });
+    click('abort', () => {
+      if (confirm('终止本局并保留未完赛记录？')) {
+        g.aborted = true;
+        g.paused = false;
+        save();
+        render();
+      }
+    });
+    click('announce', () => {
+      commit({ type: 'host', text: val('hostText') });
+      toast('公告已发布，旧编号失效，请重新复制');
+    });
+    click('miss', () => {
+      if (
+        confirm('记录选手 ' + s.p + ' 本次缺席？') &&
+        confirm('确认公开缺席并推进？末轮将按规则代交或记未答。')
+      )
+        commit({ type: 'absent', player: s.p });
+    });
+    if (!$('raw')) return;
+    click('copy', () => copy(promptFor(g, s)));
+    click('rebuild', () => copy(promptFor(g, s, true)));
+    click('fix', () =>
+      copy(
+        '请按原规则重新提交本次回复，修正格式。只输出一个 JSON，不附解释，填齐全部目标。' +
+          JSON.stringify(blank(g, s)),
+      ),
+    );
+    $('raw').oninput = preview;
+    $('raw').onkeydown = (e) => {
+      if (e.ctrlKey && e.key === 'Enter') {
+        e.preventDefault();
+        $('submit').click();
+      }
+    };
+    click('repair', repair);
+    click('submit', () => {
+      if (parsed && (!parsed.manual || $('approve')?.checked))
+        commit({ type: 'reply', player: s.p, reply: parsed.reply });
+    });
+  }
+  function commit(e) {
+    add(g, s, e);
+    save();
+    render();
+    $('copy')?.focus({ preventScroll: true });
+    if ($('copy')) $('copy').closest('.station').scrollTop = 0;
+  }
+  async function copy(text) {
+    const current = turnId(g, s);
+    try {
+      await navigator.clipboard.writeText(text);
+      if (g && !cleanView && mode === 'game' && current === turnId(g, s)) {
+        toast('已复制，请发到当前选手的独立窗口');
+        $('raw')?.focus();
+      }
+    } catch {
+      if (!g || current !== turnId(g, s) || cleanView || mode !== 'game') return;
+      modal(
+        '请手动复制',
+        '<p>已选中下方文字。按 Ctrl+C 或长按复制，切换到对应对话粘贴。将整条回复粘回主持台。</p><textarea id="manual" rows="12" readonly></textarea>',
+      );
+      $('manual').value = text;
+      $('manual').select();
+    }
+  }
+  function preview() {
+    parsed = null;
+    set('out', '');
+    set('secretText', '');
+    set('review', '');
+    $('submit').disabled = true;
+    try {
+      if (!val('raw')) {
+        set('status', '等待回复');
+        return;
+      }
+      const result = parseReply(g, s, val('raw')),
+        o = result.reply;
+      parsed = result;
+      result.manual ||= manual;
+      set('out', esc(o.public));
+      set('status', '<span class="ok">✓ 已解析 · ' + o.guesses.length + ' 项判断</span>');
+      set(
+        'secretText',
+        o.guesses
+          .map((x) =>
+            esc(
+              x.target +
+                ' → ' +
+                x.model +
+                ' · ' +
+                x.confidence +
+                '%' +
+                (x.target === o.lock ? ' 锁定' : ''),
+            ),
+          )
+          .join('<br>') +
+          '<p>' +
+          esc(o.note) +
+          '</p>',
+      );
+      if (result.manual) {
+        $('secret').open = true;
+        set(
+          'review',
+          '<label><input id="approve" type="checkbox"> 已核对选手 ' + s.p + '、编号和全部字段</label>',
+        );
+        $('approve').onchange = () => ($('submit').disabled = !$('approve').checked);
+      } else $('submit').disabled = false;
+    } catch (e) {
+      set(
+        'status',
+        '<span class="bad">' +
+          esc(e instanceof SyntaxError ? '格式不明确，请校正或重试' : e.message) +
+          '</span>',
+      );
+    }
+  }
+  function repair() {
+    let o = parsed?.reply ? structuredClone(parsed.reply) : blank(g, s),
+      raw = val('raw');
+    try {
+      const x = parseJSON(raw);
+      check(!x.player || x.player === s.p, '错误选手，请重新复制');
+      check(!x.turnId || x.turnId === o.turnId, '旧编号，请重新复制');
+      if (typeof x.public === 'string') o.public = x.public;
+      if (typeof x.note === 'string') o.note = x.note;
+      if (Array.isArray(x.guesses))
+        o.guesses = o.guesses.map((y) => x.guesses.find((z) => z?.target === y.target) || y);
+      o.lock = x.lock;
+    } catch (e) {
+      if (!(e instanceof SyntaxError)) throw e;
+    }
+    modal(
+      '逐项校对 · 选手 ' + s.p,
+      `<details><summary>查看原回复</summary><pre>${esc(raw)}</pre></details>
  <label>公开发言<textarea id="pub">${esc(o.public)}</textarea></label>
- ${o.guesses.map(x=>`<label class="row">${x.target}<select id="m${x.target}">${options(['',...g.pool.filter(y=>y!==person(g,s.p).name)],x.model)}</select><input type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</label>`).join('')}
- <label>锁定<select id="lock">${options(['无',...(canLock(g,s)?o.guesses.map(x=>x.target).filter(p=>!s.locks[s.p][p]):[])],o.lock)}</select></label>
- <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare','返回预览','primary')}`)
- click('prepare',()=>{
- const r=blank(g,s);r.public=val('pub');r.note=val('note');r.lock=val('lock')==='无'?null:val('lock')
- r.guesses.forEach(x=>{x.model=val('m'+x.target);x.confidence=$('c'+x.target).valueAsNumber})
- $('raw').value=JSON.stringify(r,null,2);manual=true;$('modal').remove();preview()
- })
- }
- function startReplay(log,external){
- clearInterval(timer);timer=null
- play={log,external,index:1,speed:1};mode='play';filter='';analysis=broadcast=false
- drawReplay()
- }
- function drawReplay(){
- const {log,index,external,speed}=play
- const messages=log.messages.slice(0,index),round=messages.at(-1).round
- frame={...log,messages:messages.filter(x=>!filter||filter===x.by||x.by==='主持人'),round,stage:0,current:null}
- sync()
- if(cleanView){paintScreen(frame);return}
- const misses=!external&&s.done&&g.stage===endStage(g)?settle(g,s.locks).cells.filter(x=>!x.hit&&x.model).sort((a,b)=>b.confidence-a.confidence):[]
- root.innerHTML=`<header>${logo}<b class="grow">只读 · 公开回放</b>${btn('screen','观众窗口')}${btn('pure','纯净全屏')}${btn('leave','退出回放')}</header>
+ ${o.guesses.map((x) => `<label class="row">${x.target}<select id="m${x.target}">${options(['', ...g.pool.filter((y) => y !== person(g, s.p).name)], x.model)}</select><input type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</label>`).join('')}
+ <label>锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
+ <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
+    );
+    click('prepare', () => {
+      const r = blank(g, s);
+      r.public = val('pub');
+      r.note = val('note');
+      r.lock = val('lock') === '无' ? null : val('lock');
+      r.guesses.forEach((x) => {
+        x.model = val('m' + x.target);
+        x.confidence = $('c' + x.target).valueAsNumber;
+      });
+      $('raw').value = JSON.stringify(r, null, 2);
+      manual = true;
+      $('modal').remove();
+      preview();
+    });
+  }
+  function startReplay(log, external) {
+    $('toast')?.remove();
+    clearInterval(timer);
+    timer = null;
+    play = { log, external, index: 1, speed: 1 };
+    mode = 'play';
+    filter = '';
+    analysis = broadcast = false;
+    drawReplay();
+  }
+  function drawReplay() {
+    const { log, index, external, speed } = play;
+    const messages = log.messages.slice(0, index),
+      round = messages.at(-1).round;
+    frame = {
+      ...log,
+      messages: messages.filter((x) => !filter || filter === x.by || x.by === '主持人'),
+      round,
+      stage: 0,
+      current: null,
+    };
+    sync();
+    if (cleanView) {
+      paintScreen(frame);
+      return;
+    }
+    const misses =
+      !external && s.done && g.stage === endStage(g)
+        ? settle(g, s.locks)
+            .cells.filter((x) => !x.hit && x.model)
+            .sort((a, b) => b.confidence - a.confidence)
+        : [];
+    root.innerHTML = `<header>${logo}<b class="grow">只读 · 公开回放</b>${btn('screen', '观众窗口')}${btn('pure', '纯净全屏')}${btn('leave', '退出回放')}</header>
  <section class="panel replay"><div class="room"><b>${tag(log)}${esc(log.title)}　·　第 ${round} 轮</b></div><div id="feed" class="flow">${chatHTML(frame)}</div><div class="transport">
  <input aria-label="消息时间轴" type="range" min="1" max="${log.messages.length}" value="${index}" id="seek">
- <div class="row wrap">${btn('prev','上一条')}${btn('toggle',timer?'暂停':'播放','primary')}${btn('next','下一条')} <small>${index} / ${log.messages.length}</small>
- <select id="speed" aria-label="倍速">${options(['0.5×','1×','2×','4×'],speed+'×')}</select>
- <select id="round" aria-label="跳转轮次">${options(Array.from({length:log.messages.at(-1).round},(_,i)=>'第 '+(i+1)+' 轮'),'第 '+round+' 轮')}</select>
- <select id="filter" aria-label="只看选手">${options(['全部',...alphabet.slice(0,log.colors.length)],filter||'全部')}</select>
- ${misses.length?btn('mistakes','关键误判'):''}</div></div></section>`
- $('feed').scrollTop=$('feed').scrollHeight
- click('screen',showScreen);click('pure',pure)
- const seek=i=>{play.index=Math.max(1,Math.min(log.messages.length,i));drawReplay()}
- $('seek').onchange=()=>seek(+val('seek'))
- $('round').onchange=()=>seek(1+log.messages.findIndex(x=>x.round===$('round').selectedIndex+1))
- $('filter').onchange=()=>{filter=val('filter')==='全部'?'':val('filter');drawReplay()}
- const stop=()=>{clearInterval(timer);timer=null}
- const run=()=>{timer=setInterval(()=>{if(play.index+1>=log.messages.length)stop();seek(play.index+1)},1550/play.speed)}
- $('speed').onchange=()=>{play.speed=parseFloat(val('speed'));if(timer){stop();run()}}
- click('prev',()=>seek(index-1));click('next',()=>seek(index+1))
- click('toggle',()=>{if(timer)stop();else{if(index===log.messages.length)play.index=1;run()}drawReplay()})
- click('leave',()=>{stop();if(g){mode='game';render(false)}else lobby()})
- click('mistakes',()=>{stop();drawReplay();modal('关键误判 · 按定稿置信度',misses.map((x,i)=>'<article>'+esc(x.from+' 把 '+x.target+' 猜成 '+x.model+' · '+x.confidence+'%')+btn('jump'+i,'第 '+x.round+' 轮','link')+'</article>').join(''))
- misses.forEach((x,i)=>click('jump'+i,()=>{$('modal').remove();filter='';seek(1+log.messages.findIndex(y=>y.round===x.round&&y.by===x.from))}))})
- }
- const current=db.games.find(x=>x.id===db.current)
- if(current){g=current;s=restore(g);mode='game';render(false)}else lobby()
+ <div class="row wrap">${btn('prev', '上一条')}${btn('toggle', timer ? '暂停' : '播放', 'primary')}${btn('next', '下一条')} <small>${index} / ${log.messages.length}</small>
+ <select id="speed" aria-label="倍速">${options(['0.5×', '1×', '2×', '4×'], speed + '×')}</select>
+ <select id="round" aria-label="跳转轮次">${options(
+   Array.from({ length: log.messages.at(-1).round }, (_, i) => '第 ' + (i + 1) + ' 轮'),
+   '第 ' + round + ' 轮',
+ )}</select>
+ <select id="filter" aria-label="只看选手">${options(['全部', ...alphabet.slice(0, log.colors.length)], filter || '全部')}</select>
+ ${misses.length ? btn('mistakes', '关键误判') : ''}</div></div></section>`;
+    $('feed').scrollTop = $('feed').scrollHeight;
+    click('screen', showScreen);
+    click('pure', pure);
+    const seek = (i) => {
+      play.index = Math.max(1, Math.min(log.messages.length, i));
+      drawReplay();
+    };
+    $('seek').onchange = () => seek(+val('seek'));
+    $('round').onchange = () =>
+      seek(1 + log.messages.findIndex((x) => x.round === $('round').selectedIndex + 1));
+    $('filter').onchange = () => {
+      filter = val('filter') === '全部' ? '' : val('filter');
+      drawReplay();
+    };
+    const stop = () => {
+      clearInterval(timer);
+      timer = null;
+    };
+    const run = () => {
+      timer = setInterval(() => {
+        if (play.index + 1 >= log.messages.length) stop();
+        seek(play.index + 1);
+      }, 1550 / play.speed);
+    };
+    $('speed').onchange = () => {
+      play.speed = parseFloat(val('speed'));
+      if (timer) {
+        stop();
+        run();
+      }
+    };
+    click('prev', () => seek(index - 1));
+    click('next', () => seek(index + 1));
+    click('toggle', () => {
+      if (timer) stop();
+      else {
+        if (index === log.messages.length) play.index = 1;
+        run();
+      }
+      drawReplay();
+    });
+    click('leave', () => {
+      stop();
+      if (g) {
+        mode = 'game';
+        render(false);
+      } else lobby();
+    });
+    click('mistakes', () => {
+      stop();
+      drawReplay();
+      modal(
+        '关键误判 · 按定稿置信度',
+        misses
+          .map(
+            (x, i) =>
+              '<article>' +
+              esc(x.from + ' 把 ' + x.target + ' 猜成 ' + x.model + ' · ' + x.confidence + '%') +
+              btn('jump' + i, '第 ' + x.round + ' 轮', 'link') +
+              '</article>',
+          )
+          .join(''),
+      );
+      misses.forEach((x, i) =>
+        click('jump' + i, () => {
+          $('modal').remove();
+          filter = '';
+          seek(1 + log.messages.findIndex((y) => y.round === x.round && y.by === x.from));
+        }),
+      );
+    });
+  }
+  const current = db.games.find((x) => x.id === db.current);
+  if (current) {
+    g = current;
+    s = restore(g);
+    mode = 'game';
+    render(false);
+  } else lobby();
 }
