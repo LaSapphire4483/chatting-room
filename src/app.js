@@ -172,6 +172,10 @@ function host() {
     save();
     render(false);
   }
+  function seatIcon(name) {
+    const badge = portraitMatch(name).badge;
+    return name.trim() ? portrait(name) + (badge ? '<small>' + badge + '</small>' : '') : '';
+  }
   function lobby() {
     $('toast')?.remove();
     mode = 'lobby';
@@ -183,11 +187,15 @@ function host() {
     const d = db.draft;
     const seat = (x, i) => `<div class="seat ${x.enabled ? 'enabled' : ''}">
  <label><input type="checkbox" id="on${i}" ${x.enabled ? 'checked' : ''}> ${String(i + 1).padStart(2, '0')}</label>
- <input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="模型名称与版本" maxlength="100" value="${esc(x.name)}">
+ <div class="seat-model"><span class="mini-face" id="face${i}">${seatIcon(x.name)}</span><input id="name${i}" aria-label="席位 ${i + 1} 型号" placeholder="模型名称与版本" maxlength="100" value="${esc(x.name)}"></div>
  <input id="memo${i}" aria-label="席位 ${i + 1} 备注" placeholder="窗口备注 · 仅主持人" maxlength="160" value="${esc(x.memo)}">
  ${btn('clear' + i, '×', 'icon', 'aria-label="清空席位 ' + (i + 1) + '"')}</div>`;
     root.innerHTML =
-      header(btn('demo', '体验演示局', 'soft') + btn('history', '我的对局 · ' + db.games.length)) +
+      header(
+        btn('gallery', '头像图鉴') +
+          btn('demo', '体验演示局', 'soft') +
+          btn('history', '我的对局 · ' + db.games.length),
+      ) +
       `<div class="lobby"><section class="hero"><div><small>AI MASQUERADE　/　游戏大厅</small><h1>谁藏在面具后？</h1><p>你来主持，AI 来猜。复制发言，开启一场匿名群聊。</p></div><div class="art">${[1, 4, 0, 2, 3].map((x) => bot(x)).join('')}</div></section>
  <div class="setup"><section class="panel"><div class="row wrap"><h2 class="grow">参赛席位</h2>${btn('example', '示例名单', 'soft')}${btn('bulk', '批量粘贴')}${btn('templates', '名单模板')}</div>
  <p id="summary"></p>
@@ -205,6 +213,10 @@ function host() {
  <div class="tip"><b>开局前准备</b><p>每位 AI 单独新建对话，关闭跨聊天记忆和个性化，避免共享上下文。请核对实际型号，保留临时对话，及时备份。</p></div>
  ${btn('start', '抽签并开局　→', 'primary full')}${btn('rules', '查看比赛规则', 'link full')}</section></div></div>`;
     bindImport();
+    click('gallery', () => {
+      modal('头像图鉴', portraitGrid(artSource.images.map((x) => x.name)) + artInfo());
+      $('modal').classList.add('gallery');
+    });
     const summary = () => {
       const count = d.slots.filter((x) => x.enabled && x.name.trim()).length,
         n = d.duel && d.draw ? Math.min(2, count) : count;
@@ -228,7 +240,10 @@ function host() {
           if (k === 'on') {
             x.enabled = el.checked;
             el.closest('.seat').classList.toggle('enabled', x.enabled);
-          } else x[k] = el.value;
+          } else {
+            x[k] = el.value;
+            if (k === 'name') set('face' + i, seatIcon(el.value));
+          }
           summary();
           save();
         };
@@ -575,7 +590,7 @@ function host() {
     const order = g.orders[s.round - 1];
     return `<aside class="panel order"><div class="row"><h3 class="grow">本轮顺序</h3><small>${s.ls.length} 人</small></div><div class="queue">
  ${order.map((p, i) => `<div id="seat${p}" class="row ${s.p === p ? 'now' : ''}">${avatar(g, p)}<b>选手 ${p}</b><small>${i < s.position - 1 || s.done ? '✓' : s.p === p ? '发言中' : String(i + 1).padStart(2, '0')}</small></div>`).join('')}</div>
- <div class="stack">${btn('locate', '定位当前选手', 'link')}${btn('private', '后台记录')}${btn('rules', '比赛规则')}${btn('play', '聊天回放')}
+ <div class="stack">${btn('locate', '定位当前选手', 'link')}${btn('candidates', '候选头像') + btn('private', '后台记录')}${btn('rules', '比赛规则')}${btn('play', '聊天回放')}
  <details><summary>导出与备份</summary>${btn('backup', '完整存档 · 含答案', 'full')}${btn('public', '公开聊天回放', 'full')}${g.stage === endStage(g) ? btn('csv', '成绩 CSV · 剧透', 'full') : ''}</details></div></aside>`;
   }
   function station() {
@@ -650,6 +665,12 @@ function host() {
     bindImport();
     controls();
     click('private', privateView);
+    click('candidates', () => {
+      modal(
+        '候选型号',
+        '<p>顺序与选手字母无关。头像仅作游戏标识。</p>' + portraitGrid(g.pool) + artInfo(),
+      );
+    });
     click('home2', () => $('home').click());
     const stage = (n) => {
       g.stage = n;
@@ -813,6 +834,26 @@ function host() {
       );
     }
   }
+  function pickPortrait(select, names) {
+    const dialog = document.createElement('dialog');
+    dialog.id = 'pick';
+    dialog.innerHTML =
+      '<div class="row"><h2 class="grow">选择候选型号</h2><button type="button">返回</button></div>' +
+      portraitGrid(names, true) +
+      '<p>仅用于校正本次判断，未提交前不会公开。</p>';
+    $('modal').append(dialog);
+    dialog.onclose = () => dialog.remove();
+    dialog.querySelector('button').onclick = () => dialog.close();
+    dialog.querySelectorAll('[data-choice]').forEach((button) => {
+      button.onclick = () => {
+        select.value = names[Number(button.dataset.choice)];
+        select.onchange();
+        dialog.close();
+        select.focus();
+      };
+    });
+    dialog.showModal();
+  }
   function repair() {
     let o = parsed?.reply ? structuredClone(parsed.reply) : blank(g, s),
       raw = val('raw');
@@ -828,14 +869,25 @@ function host() {
     } catch (e) {
       if (!(e instanceof SyntaxError)) throw e;
     }
+    const names = g.pool.filter((y) => y !== person(g, s.p).name);
     modal(
       '逐项校对 · 选手 ' + s.p,
       `<details><summary>查看原回复</summary><pre>${esc(raw)}</pre></details>
  <label>公开发言<textarea id="pub">${esc(o.public)}</textarea></label>
- ${o.guesses.map((x) => `<label class="row">${x.target}<select id="m${x.target}">${options(['', ...g.pool.filter((y) => y !== person(g, s.p).name)], x.model)}</select><input type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</label>`).join('')}
+ <p>点击头像选型号，右侧填写置信度。头像只表示猜测。</p>
+ ${o.guesses.map((x) => `<div class="row guess-choice"><b>${x.target}</b><button type="button" aria-label="选择候选型号" id="pick${x.target}"></button><select aria-label="猜测 ${x.target}" id="m${x.target}">${options(['', ...names], x.model)}</select><input aria-label="置信度 ${x.target}" type="number" id="c${x.target}" min="0" max="100" value="${esc(x.confidence)}">%</div>`).join('')}
  <label>锁定<select id="lock">${options(['无', ...(canLock(g, s) ? o.guesses.map((x) => x.target).filter((p) => !s.locks[s.p][p]) : [])], o.lock)}</select></label>
  <label>短理由<textarea id="note">${esc(o.note)}</textarea></label>${btn('prepare', '返回预览', 'primary')}`,
     );
+    for (const { target } of o.guesses) {
+      const select = $('m' + target);
+      select.onchange = () => {
+        const name = select.value;
+        set('pick' + target, name ? seatIcon(name) : '<span class="pick-plus">＋</span>');
+      };
+      select.onchange();
+      click('pick' + target, () => pickPortrait(select, names));
+    }
     click('prepare', () => {
       const r = blank(g, s);
       r.public = val('pub');

@@ -46,12 +46,20 @@ with sync_playwright() as w:
   return t,json.loads(t.splitlines()[-1])
  def private_free():
   assert screen.evaluate('window.reads')==0
+  assert not screen.locator('img, .portrait, [alt], [src], [data-choice]').count()
+  assert not any(token in page.evaluate('JSON.stringify(framesSeen)') for token in ('base64','portrait','github.com','webp'))
   data=screen.content()+page.evaluate('JSON.stringify(framesSeen)')
   for value in ['PRIVATE_','RESERVED','guesses','confidence','memo','"players"','"pool"',*models]:
    assert value not in data,value
  def begin():
   button('start');button('begin')
+ button('gallery')
+ assert page.locator('#modal img').count()==13
+ assert page.evaluate("Array.from(document.images).every(i=>i.naturalWidth===192&&i.naturalHeight===192&&i.alt===''&&i.src.startsWith('data:image/webp;base64,'))")
+ assert 'Copyright (c) 2026 meow-ai-arena contributors' in page.locator('#modal pre').text_content()
+ snap(page,'10-portraits');button('close')
  button('example')
+ assert page.locator('.seat.enabled img').count()==6
  page.click('#reserve summary');fill('name6','RESERVED');fill('memo6','PRIVATE_备用')
  page.click('#reserve summary');fill('memo0','PRIVATE_窗口')
  button('templates');button('store')
@@ -68,6 +76,21 @@ with sync_playwright() as w:
  screen=popup.value;screen.set_default_timeout(4000)
  screen.set_viewport_size({'width':1920,'height':1080});screen.wait_for_selector('.screen')
  private_free()
+ button('candidates')
+ assert page.locator('.portraits .model-label').all_text_contents()==g['pool']
+ assert not page.locator('.portraits .bot').count()
+ faces=page.evaluate("Object.fromEntries(Array.from(document.querySelectorAll('.portraits > div'),e=>[e.textContent,e.querySelector('img').src]))")
+ assert len(set(faces.values()))==6
+ snap(page,'11-candidates');button('close')
+ fill('raw','');button('repair');page.locator('.guess-choice button').first.click()
+ page.set_viewport_size({'width':390,'height':844});snap(page,'12-picker')
+ pick=page.locator('#pick [data-choice]').first
+ name=pick.inner_text()
+ pick.click()
+ assert page.locator('.guess-choice select').first.input_value()==name
+ assert page.locator('.guess-choice img').first.get_attribute('src')==faces[name]
+ button('close');page.set_viewport_size({'width':1366,'height':768})
+ private_free()
  print('PASS file opener, clipboard denial/selection, stale host message, anonymous spectator',flush=True)
  predictions={}
  for i in range(60):
@@ -82,6 +105,7 @@ with sync_playwright() as w:
    old['orders'][0][1]=old['orders'][0][0];upload(json.dumps(old).encode());assert restored==get()
   prompt,o=copy();p=o['player'];idx=ord(p)-65;r=i//6+1
   assert 'PRIVATE_' not in prompt and 'RESERVED' not in prompt and p==g['orders'][r-1][i%6]
+  assert 'data:image' not in prompt and 'webp' not in prompt
   if i==3:
    paste(previous);assert page.is_disabled('#submit') and page.inner_text('#out')==''
    fill('raw','{"public":"unsafe"}{"note":"PRIVATE_RAW"}')
@@ -128,9 +152,23 @@ with sync_playwright() as w:
  page.evaluate('document.exitFullscreen()');page.wait_for_selector('#advance')
  button('advance');screen.wait_for_selector('table')
  assert not screen.locator('.flipped').count() and not screen.locator('td b').count()
+ assert not screen.locator('.cards img').count()
+ def bounds(tab):
+  return tab.locator('.cards > div').evaluate_all('rows=>rows.map(row=>{const b=row.getBoundingClientRect(),a=row.firstElementChild.getBoundingClientRect();return [b.x,b.y,b.width,b.height,a.width,a.height]})')
+ for width,height in [(390,844),(1280,720),(1920,1080)]:
+  screen.set_viewport_size({'width':width,'height':height})
+  before=bounds(screen)
+  button('advance');screen.wait_for_selector('.cards img')
+  assert before==bounds(screen),(width,before,bounds(screen))
+  assert screen.locator('.cards img').first.get_attribute('src')==faces[models[0]]
+  assert screen.locator('.cards .bot').count()==5
+  snap(screen,'reveal-'+str(width))
+  button('back');screen.wait_for_selector('.cards img',state='detached')
  for _ in range(3):button('advance')
  screen.wait_for_selector('.flipped:nth-child(3)');snap(screen,'05-reveal')
  assert len(page.evaluate('framesSeen.at(-1).cards'))==3
+ assert screen.locator('.cards img').count()==3
+ assert screen.locator('.cards .bot').count()==3
  page.reload();assert get()['stage']==4;screen.reload();screen.wait_for_selector('.screen')
  button('all');screen.wait_for_selector('.podium');snap(screen,'06-results')
  assert 'PRIVATE_' not in screen.content()
@@ -140,6 +178,7 @@ with sync_playwright() as w:
  data=export('public')
  assert all(v not in data.decode() for v in ['PRIVATE_','RESERVED','confidence','note',*models])
  assert '排名' in export('csv').decode()
+ assert not any(word in data.decode() for word in ['webp','data:image','portrait','github.com'])
  upload(data);page.wait_for_selector('#seek')
  button('next');page.select_option('#round',index=4);page.select_option('#speed','4×')
  page.select_option('#filter','A');button('toggle');page.wait_for_timeout(470);button('toggle')
@@ -186,6 +225,14 @@ with sync_playwright() as w:
  demo=export('backup');assert json.loads(demo)['demo']
  (out/'demo.json').write_bytes(demo)
  button('home');assert '我的对局 · 6' in page.inner_text('header')
+ upload((base/'examples/demo.json').read_bytes())
+ page.wait_for_selector('#reset')
+ button('reset');button('advance')
+ assert not page.locator('.cards img').count()
+ for _ in range(6):button('advance')
+ assert page.locator('.cards img').count()==6
+ assert '同系列图' in page.locator('.cards').inner_text()
+ print('PASS artwork gallery, picker, stable 390/1280/1920 flips, legacy 60-turn import, public isolation',flush=True)
  assert not errors,errors
  assert not network,network
  print('PASS 26 seats, long models, demo isolated, zero network requests and no page errors',flush=True)

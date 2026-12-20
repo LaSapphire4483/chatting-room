@@ -69,7 +69,9 @@ export function revealHTML(d) {
       '<section class="winner"><small>双人对决</small><h1>' +
       esc(d.result) +
       '</h1>' +
-      ls.map((p, i) => avatar(d, p) + p + ' · ' + esc(d.cards[i])).join('　') +
+      ls
+        .map((p, i) => portrait(d.cards[i]) + '<b>选手 ' + p + '</b>' + modelLabel(d.cards[i]))
+        .join('　') +
       '</section>'
     );
   if (d.rows)
@@ -77,7 +79,7 @@ export function revealHTML(d) {
       .filter((x) => x.rank <= 3)
       .map(
         (x) =>
-          `<div>${avatar(d, x.p)}<b>第 ${x.rank} 名 · ${x.p}</b>${esc(d.cards[alphabet.indexOf(x.p)])}<strong>${x.total} 分</strong></div>`,
+          `<div>${portrait(d.cards[alphabet.indexOf(x.p)])}<b>第 ${x.rank} 名 · ${x.p}</b>${modelLabel(d.cards[alphabet.indexOf(x.p)])}<strong>${x.total} 分</strong></div>`,
       )
       .join('')}</div>
  <div class="titles">${d.titles.map(([title, who]) => '<div><small>' + title + '</small><b>' + esc(who.join('、') || '空缺') + '</b></div>').join('')}</div>
@@ -114,7 +116,7 @@ export function revealHTML(d) {
    )
    .join('')}`;
   return `<h2>${d.cells ? '命中与锁定轮次' : d.stage === 1 ? '最终猜测矩阵' : '身份揭晓 · ' + d.cards.length + ' / ' + ls.length}</h2>
- <div class="cards">${ls.map((p, i) => `<div class="${d.cards[i] ? 'flipped' : ''}">${avatar(d, p)}<b>选手 ${p}</b><span>${esc(d.cards[i] || '？')}</span>${d.points?.length ? '<b>' + d.points[i].total + ' 分</b>' : ''}</div>`).join('')}</div>
+ <div class="cards">${ls.map((p, i) => `<div class="${d.cards[i] ? 'flipped' : ''}">${d.cards[i] ? portrait(d.cards[i]) : avatar(d, p)}<b>选手 ${p}</b>${d.cards[i] ? modelLabel(d.cards[i]) : '<span class="model-label">？</span>'}${d.points?.length ? '<b>' + d.points[i].total + ' 分</b>' : ''}</div>`).join('')}</div>
  <p>行是猜测者，列是被猜的选手。</p>
  <div class="table"><table><thead><tr><th>猜 ↓</th>${ls.map((x) => '<th>' + x + '</th>').join('')}</tr></thead><tbody>${ls
    .map(

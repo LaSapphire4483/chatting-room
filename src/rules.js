@@ -1,6 +1,6 @@
 export const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 export const opening = '欢迎各位来到聊天室，比赛正式开始，祝各位好运。';
-export const examples = ['GPT Astra', 'Claude Opus', 'Gemini Neon', 'DeepSeek', 'Qwen', 'GLM'];
+export const examples = ['GPT Astra', 'Claude Opus', 'Gemini', 'DeepSeek', 'Qwen', 'GLM'];
 export const check = (ok, msg = '存档结构错误') => {
   if (!ok) throw new Error(msg);
 };

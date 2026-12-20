@@ -815,3 +815,189 @@ article {
     margin: 8px;
   }
 }
+
+/* Public character art and anonymous robots share one square in each layout. */
+.portrait {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  aspect-ratio: 1;
+  object-fit: cover;
+  display: block;
+  border-radius: 24%;
+  background: #efecff;
+  box-shadow: inset 0 0 0 1px #20165a0e;
+}
+.placeholder {
+  fill: #918aba;
+}
+.seat-model {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.mini-face:empty {
+  display: none;
+}
+.mini-face,
+.guess-choice button {
+  position: relative;
+  flex: none;
+}
+.mini-face small,
+.guess-choice button small {
+  position: absolute;
+  left: 50%;
+  bottom: -3px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  color: white;
+  background: #44377c;
+  white-space: nowrap;
+  border-radius: 4px;
+  padding: 0 3px;
+  line-height: 1.4;
+}
+.model-label {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  max-width: 100%;
+  line-height: 1.35;
+  white-space: normal;
+}
+.model-label small {
+  color: inherit;
+  opacity: 0.86;
+  font-size: 0.8em;
+  font-weight: 500;
+}
+.portraits {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 10px;
+  margin: 18px 0;
+}
+.portraits > div,
+.portraits > button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 14px 7px;
+  background: #f7f7fd;
+  border: 1px solid #eae8f9;
+  border-radius: 16px;
+}
+.portraits > button:hover,
+.portraits > button:focus-visible {
+  background: #ece8ff;
+  border-color: #a099ef;
+}
+.gallery {
+  width: min(940px, 94vw);
+}
+.gallery .portraits {
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+}
+.source-url {
+  font-family: monospace;
+  color: var(--brand);
+  user-select: all;
+}
+.guess-choice button {
+  padding: 0;
+  border: none;
+}
+.pick-plus {
+  display: grid;
+  place-items: center;
+  background: var(--light);
+  color: var(--brand);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  font-size: 22px;
+}
+.guess-choice select {
+  flex: 1;
+}
+.guess-choice input[type='number'] {
+  max-width: 76px;
+}
+.cards .model-label {
+  height: 3.1em;
+  overflow: auto;
+  justify-content: safe center;
+  font-size: 0.94em;
+}
+.cards .portrait,
+.cards .bot,
+.podium .portrait,
+.winner .portrait {
+  width: 4em;
+  height: 4em;
+}
+.screen .cards .portrait,
+.screen .cards .bot,
+.screen .podium .portrait,
+.screen .winner .portrait {
+  width: 3.4em;
+  height: 3.4em;
+}
+@media (max-width: 820px) {
+  .seat-model {
+    gap: 4px;
+  }
+  .seat:not(.labels) {
+    grid-template-columns: 50px 1fr 24px;
+    grid-template-rows: auto auto;
+  }
+  .seat:not(.labels) > label {
+    grid-row: span 2;
+  }
+  .seat:not(.labels) > input {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .seat:not(.labels) > .icon {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+  }
+  .seat.labels {
+    display: none;
+  }
+  .seat:not(.labels) {
+    padding: 9px 0;
+    border-top: 1px solid var(--line);
+  }
+  .seat-model input {
+    flex: 1;
+  }
+  dialog {
+    padding: 15px;
+  }
+  .guess-choice.row {
+    gap: 5px;
+  }
+  .guess-choice input[type='number'] {
+    max-width: 56px;
+  }
+  .portraits,
+  .gallery .portraits {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.model-label {
+  text-align: center;
+}
+.portraits .portrait {
+  width: 52px;
+  height: 52px;
+}
+.gallery .portrait {
+  width: 92px;
+  height: 92px;
+}
