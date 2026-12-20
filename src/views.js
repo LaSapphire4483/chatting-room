@@ -139,8 +139,7 @@ export function chatHTML(d, host = false) {
             esc(callText(call)) +
             (d.version === 4
               ? '<span class="call-score">' +
-                (call.hit ? '揭露者 +' + call.cost : '扣 ' + -call.cost) +
-                ' 分 · ' +
+                (call.hit ? '' : '扣 ' + -call.cost + ' 分 · ') +
                 call.shown +
                 ' 第 ' +
                 call.rank +

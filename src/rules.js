@@ -250,7 +250,8 @@ export const publicNames = (calls) =>
   Object.fromEntries(calls.filter((c) => c.shown).map((c) => [c.shown, c.name]));
 export function callText(c) {
   if (isWarning(c)) return '选手 ' + c.by + ' 猜错了一次。';
-  if (c.hit && c.cost > 0) return '选手 ' + c.shown + ' 被揭露了身份，他是 ' + c.name + '。';
+  if (c.hit && c.cost > 0)
+    return `选手 ${c.by} 成功揭露了选手 ${c.shown} 的身份，他是 ${c.name}。选手 ${c.by} 加 ${c.cost} 分。`;
   if (!c.target) return '选手 ' + c.by + ' 第二次猜错，立即出局。他是 ' + c.name + '。';
   return (
     '选手 ' +

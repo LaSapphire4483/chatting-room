@@ -76,6 +76,9 @@ with sync_playwright() as w:
     assert g['challenge']
     names={chr(65+i):x['name'] for i,x in enumerate(g['players'])}
     a,b,_,_,_,_,h,k=g['orders'][0]
+    def announcement(by,target):
+        return f'选手 {by} 成功揭露了选手 {target} 的身份，他是 {names[target]}。选手 {by} 加 10 分。'
+
     c=next(p for p in g['orders'][0][2:6] if p!=g['orders'][1][-1])
     first=g['orders'][0].index(c)
     second=8+g['orders'][1].index(c)
@@ -91,7 +94,9 @@ with sync_playwright() as w:
         by=o['player']
         assert 'PRIVATE_' not in text and '选手判断小结' not in text
         if i:
-            assert '选手 '+k+' 被揭露了身份，他是 '+names[k] in text
+            assert announcement(a,k) in text
+        if i>=2:
+            assert announcement(b,h) in text
         assert '选手 '+c+' 猜错了一次' not in text
         assert ('选手 '+c+' 第二次猜错，立即出局。他是 '+names[c] in text)==(i>second)
         if i==second: assert '已错 1 次' in text
@@ -126,8 +131,10 @@ with sync_playwright() as w:
         if i==0:
             expect(screen.locator('.exposed img')).to_have_count(1)
             assert '第 8 名' in screen.inner_text('.exposed')
-            assert '选手 '+k+' 被揭露了身份，他是 '+names[k]+'。' in screen.inner_text('.verdict')
-            assert '+10 分' in screen.inner_text('.call-score')
+            for tab in (page,screen):
+                assert announcement(a,k) in tab.inner_text('.verdict')
+                assert tab.inner_text('.call-score')==k+' 第 8 名'
+                assert names[a] not in tab.inner_text('.verdict')
             click('undo')
             expect(screen.locator('.exposed')).to_have_count(0)
             assert not screen.locator('img').count()
@@ -145,6 +152,8 @@ with sync_playwright() as w:
             assert 'PRIVATE_' not in screen.content()
             screen.screenshot(path=out/'20-challenge.png')
             screen.set_viewport_size({'width':390,'height':844})
+            for n,(actor,target) in enumerate([(a,k),(b,h)]):
+                assert announcement(actor,target) in screen.locator('.verdict').nth(n).text_content()
             screen.screenshot(path=out/'21-challenge-mobile.png')
             assert screen.evaluate('document.documentElement.scrollWidth<=innerWidth')
             screen.set_viewport_size({'width':1440,'height':810})
@@ -205,9 +214,12 @@ with sync_playwright() as w:
         page.locator('#seek').evaluate("e=>{e.value="+str(index)+";e.dispatchEvent(new Event('change'))}")
         expect(screen.locator('.exposed img')).to_have_count(count)
         expect(screen.locator('.round-warning')).to_have_count(int(index>=9))
+        for n,(actor,target) in enumerate([(a,k),(b,h)]):
+            assert (announcement(actor,target) in screen.inner_text('#feed'))==(index>=n+2)
         if count<3: assert names[c] not in screen.content()
         if count==0:
             assert not screen.locator('img').count() and all(name not in screen.content() for name in names.values())
+    print('PASS named reveal, identity and points on host, live desktop/mobile, clipboard and replay')
     print('PASS public replay seek, turn-bounded identity disclosure, no network or page errors',flush=True)
     assert not errors,errors
     browser.close()

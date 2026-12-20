@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { create, person, price, settle, callHistory } from '../src/rules.js';
+import { create, person, price, settle, callHistory, callText } from '../src/rules.js';
 import { add, state, restore, undo, validate } from '../src/state.js';
 import { blank, promptFor } from '../src/protocol.js';
 import { publicLog, readPublic, screenData } from '../src/public.js';
@@ -155,7 +155,12 @@ test('所有轮次猜中按正确档加分，末轮不给同一目标再次定�
       o.expose = o.guesses[0].target;
       const points = price(Math.max(2, r), rounds)[0];
       send(g, s, o);
-      assert.equal(readPublic(publicLog(g, s)).calls[0].cost, points);
+      const result = readPublic(publicLog(g, s)).calls[0];
+      assert.equal(result.cost, points);
+      const expected = `选手 ${p} 成功揭露了选手 ${o.expose} 的身份，他是 ${person(g, o.expose).name}。选手 ${p} 加 ${points} 分。`;
+      assert.equal(callText(result), expected);
+      assert.equal(callText(s.calls[0]), expected);
+      if (!s.done) assert.ok(promptFor(g, s, true).includes(expected));
       assert.equal(s.locks[p][o.expose], undefined);
       while (!s.done) add(g, s, { type: 'absent', player: s.p });
       const row = settle(g, s.locks).rows.find((x) => x.p === p);
