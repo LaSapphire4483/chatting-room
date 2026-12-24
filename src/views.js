@@ -317,6 +317,7 @@ export function revealHTML(d) {
    .join('')}</tbody></table></div>`;
 }
 export function paintScreen(d) {
+  if (d.market) return mkAudience(d);
   const old = $('feed'),
     keep =
       old &&
