@@ -36,25 +36,128 @@
 .mk-row,
 .mk h3,
 .mk-person,
-.mk-actions,
-.mk-roster,
-.mk-roster span {
+.mk-actions {
   display: flex;
   align-items: center;
   gap: 9px;
 }
 .mk-nav,
-.mk-actions,
-.mk-roster {
+.mk-actions {
   flex-wrap: wrap;
 }
-.mk-roster {
-  margin: 18px auto;
+dialog.mk-setup {
+  width: min(790px, 95vw);
 }
-.mk-roster span {
-  background: #eef4ff;
-  border-radius: 12px;
+.mk-picker-head,
+.mk-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.mk-picker-head h3 {
+  flex: 1;
+}
+.mk-picker-head button {
   padding: 6px 10px;
+  font-size: 13px;
+}
+#mkSeats {
+  color: var(--brand);
+  white-space: nowrap;
+}
+.mk-roster {
+  margin: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mk-roster > div {
+  display: flex;
+  align-items: stretch;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.mk-roster > div:has([aria-pressed='true']) {
+  background: #eef4ff;
+  border-color: #7299ea;
+  color: #1947ab;
+}
+.mk-roster button {
+  border: 0;
+  background: transparent;
+  padding: 7px;
+  font-size: 13px;
+  border-radius: 0;
+}
+.mk-roster button:focus-visible {
+  outline-offset: -3px;
+}
+.mk-roster button:hover {
+  background: #dfe9ff;
+}
+.mk-roster [data-pick] {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  white-space: normal;
+}
+.mk-roster [data-pick] span {
+  font-size: 18px;
+  margin-left: auto;
+}
+.mk-roster [data-only] {
+  border-left: 1px solid #dae2f3;
+  color: #405886;
+  font-size: 12px;
+}
+.mk-roster .portrait {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+#mkNotice:not(:empty) {
+  color: #ad4213;
+  margin-top: 7px;
+}
+@media (max-width: 720px) {
+  .mk-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 505px) {
+  .mk-roster {
+    gap: 5px;
+  }
+  .mk-roster .portrait {
+    width: 26px;
+    height: 26px;
+  }
+  .mk-roster button {
+    font-size: 12px;
+    padding: 5px 4px;
+  }
+  .mk-roster [data-pick] {
+    gap: 3px;
+  }
+  .mk-roster [data-pick] span {
+    font-size: 14px;
+  }
+  .mk-picker-head h3 {
+    font-size: 14px;
+  }
+  .mk-picker-head button {
+    padding: 6px;
+  }
+  .mk-setup .mk-actions {
+    position: sticky;
+    bottom: -15px;
+    background: white;
+    padding: 8px 0;
+  }
 }
 .mk-nav {
   background: white;

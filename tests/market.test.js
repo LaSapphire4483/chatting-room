@@ -233,3 +233,21 @@ test('AMX1 short and full-size games support cash-only play and bounded reviews'
   await assert.rejects(mkCreate(['A', 'a'], 12, false, false, seed));
   await assert.rejects(mkCreate(roster, 16, false, false, seed));
 });
+test('AMX1 single seat skips discussion and still settles, saves and verifies', async () => {
+  await assert.rejects(mkCreate([], 3, false, false, seed));
+  await assert.rejects(mkCreate(Array.from({ length: 13 }, (_, i) => '席' + i), 3, false, false, seed));
+  const s = await mkCreate(['Qwen'], 3, true, false, seed);
+  assert.equal(s.phase, 'trade');
+  assert.equal(s.g.talk, false);
+  assert.equal(s.g.commit, (await mkCreate(['Qwen'], 3, false, false, seed)).g.commit);
+  submit(s, [mt(10)]);
+  assert.equal(s.history.length, 1);
+  const resumed = await mkRestore(s.g);
+  assert.equal(mkPrompt(resumed), mkPrompt(s));
+  submit(resumed, [mt(-10)]);
+  submit(resumed);
+  const replay = await mkRestore(mkReplay(resumed));
+  assert.equal(replay.phase, 'end');
+  assert.deepEqual(mkFrame(replay), mkFrame(resumed));
+  assert.equal(mkRank(replay.wallets)[0].rank, 1);
+});

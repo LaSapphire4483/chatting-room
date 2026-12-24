@@ -1,10 +1,19 @@
 # AI 假面聊天室 V1 验收记录
 
-生产文件为 AI-Masquerade.html，SHA-256 为 `11420d502e5d0b676b0e2170f511d9f562be009117bca7f816bfdc51543785f5`。
+生产文件为 AI-Masquerade.html，SHA-256 为 `c9c96bc7387c69a3269a9a62f966ca72d7e233f570d9252d0490e996e017afc3`。
 
 ## 范围
 
-Linux x86_64、Node.js 24.22.3、Python 3.12.14、Playwright 1.62.0、Chromium Headless Shell 151.0.7922.34。执行 `npm test` 和 `npm run browser`。后者重建 HTML 并依次运行 tests/browser.py、tests/three.py、tests/challenge.py、tests/company.py、tests/topics.py 与 tests/market.py。浏览器以 file:// 直接载入生产文件，浏览器上下文设为离线。全程使用虚构回复。验收脚本保留在源码包内。
+Linux x86_64、Node.js 24.22.3、Python 3.12.14、Playwright 1.62.0、Chromium Headless Shell 151.0.7922.34。完整验收命令为 `npm test` 和 `npm run browser`。后者重建 HTML 并依次运行 tests/browser.py、tests/three.py、tests/challenge.py、tests/company.py、tests/topics.py、tests/market.py 与 tests/market_seats.py。浏览器以 file:// 直接载入生产文件，浏览器上下文设为离线。全程使用虚构回复。验收脚本保留在源码包内。
+
+## 股神开局选人修复 · 1～12 席
+
+本次重跑 45 组 Node 测试、tests/market.py 和 tests/market_seats.py。其余模式的完整浏览器记录来自上一版，本次另做了经典及公司模式的入口、推进和揭晓检查。
+
+- 在初始六席窗口逐个移除到三人、两人、一人，再从 Qwen 单席添加 GLM、Kimi、Grok、MiMo、文心 ERNIE 到六人。分别正式开局，对照选中列表、承诺、保存数据、资产排名人数及剪贴板提示。全部一致。测试另覆盖头像仅选、清空禁开、重复名称、满 12 席、390 像素窗口增减、大厅全空名逐席取消和添加及清空备用席位。
+- 只选 Qwen 时自动关闭讨论。用合成订单跑完 12 轮，检查新闻、买入、卖出、持币、逐轮结算、备份导入、刷新、赛后重算和回放。另在改名交付的 HTML 上复跑选人脚本。未连接真实 Qwen 或其他 AI。
+- 从上一版 2b43fbc 的 HTML 导出首份订单已交的六人私档，导入新版后下一席提示逐字一致。上一版六人公开演示回放重算一致。另用新版跑完六人讨论和下单共 144 次合成提交。
+- 在股神窗口仅选 Qwen 后关闭窗口，大厅六席保持不变。经典和公司演示均能推进并完成揭晓。
 
 ## AI 股神大赛 · AMX1
 
@@ -33,7 +42,7 @@ Linux x86_64、Node.js 24.22.3、Python 3.12.14、Playwright 1.62.0、Chromium H
 
 ## 规则与保密
 
-44 组 Node 测试全部通过。覆盖 12 席隔位启用 6 人，3、4、12、26 人与 3、8、10、30 轮排表，七档分值，增量发言与上下文，重复编号、伪造输入、围栏、旧格式、组合表情和字段校验，锁定不可改，缺席代交，损坏存档，奖励和同分排序，双人单锁、同轮组合与末轮，CSV 公式保护与公开数据逐阶段检查。
+45 组 Node 测试全部通过。覆盖 12 席隔位启用 6 人，3、4、12、26 人与 3、8、10、30 轮排表，七档分值，增量发言与上下文，重复编号、伪造输入、围栏、旧格式、组合表情和字段校验，锁定不可改，缺席代交，损坏存档，奖励和同分排序，双人单锁、同轮组合与末轮，CSV 公式保护与公开数据逐阶段检查。
 
 四人固定赛例的单元测试逐项核分，浏览器另以 40 条回复复现同一赛例，按随机分配到的真实名字核对 CSV。结果如下。
 

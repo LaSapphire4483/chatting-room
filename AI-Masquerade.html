@@ -1648,25 +1648,128 @@ details.recap[open] .recap-heading:after {
 .mk-row,
 .mk h3,
 .mk-person,
-.mk-actions,
-.mk-roster,
-.mk-roster span {
+.mk-actions {
   display: flex;
   align-items: center;
   gap: 9px;
 }
 .mk-nav,
-.mk-actions,
-.mk-roster {
+.mk-actions {
   flex-wrap: wrap;
 }
-.mk-roster {
-  margin: 18px auto;
+dialog.mk-setup {
+  width: min(790px, 95vw);
 }
-.mk-roster span {
-  background: #eef4ff;
-  border-radius: 12px;
+.mk-picker-head,
+.mk-custom {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.mk-picker-head h3 {
+  flex: 1;
+}
+.mk-picker-head button {
   padding: 6px 10px;
+  font-size: 13px;
+}
+#mkSeats {
+  color: var(--brand);
+  white-space: nowrap;
+}
+.mk-roster {
+  margin: 10px 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.mk-roster > div {
+  display: flex;
+  align-items: stretch;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.mk-roster > div:has([aria-pressed='true']) {
+  background: #eef4ff;
+  border-color: #7299ea;
+  color: #1947ab;
+}
+.mk-roster button {
+  border: 0;
+  background: transparent;
+  padding: 7px;
+  font-size: 13px;
+  border-radius: 0;
+}
+.mk-roster button:focus-visible {
+  outline-offset: -3px;
+}
+.mk-roster button:hover {
+  background: #dfe9ff;
+}
+.mk-roster [data-pick] {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-align: left;
+  white-space: normal;
+}
+.mk-roster [data-pick] span {
+  font-size: 18px;
+  margin-left: auto;
+}
+.mk-roster [data-only] {
+  border-left: 1px solid #dae2f3;
+  color: #405886;
+  font-size: 12px;
+}
+.mk-roster .portrait {
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+}
+#mkNotice:not(:empty) {
+  color: #ad4213;
+  margin-top: 7px;
+}
+@media (max-width: 720px) {
+  .mk-roster {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 505px) {
+  .mk-roster {
+    gap: 5px;
+  }
+  .mk-roster .portrait {
+    width: 26px;
+    height: 26px;
+  }
+  .mk-roster button {
+    font-size: 12px;
+    padding: 5px 4px;
+  }
+  .mk-roster [data-pick] {
+    gap: 3px;
+  }
+  .mk-roster [data-pick] span {
+    font-size: 14px;
+  }
+  .mk-picker-head h3 {
+    font-size: 14px;
+  }
+  .mk-picker-head button {
+    padding: 6px;
+  }
+  .mk-setup .mk-actions {
+    position: sticky;
+    bottom: -15px;
+    background: white;
+    padding: 8px 0;
+  }
 }
 .mk-nav {
   background: white;
@@ -4792,7 +4895,7 @@ async function mkCreate(roster, rounds = 12, talk = false, demo = false, seed = 
     version: 1,
     rounds,
     names: names(roster),
-    talk,
+    talk: roster.length > 1 && talk,
     demo,
     seed,
     events: [],
@@ -4871,9 +4974,9 @@ async function mkRestore(file) {
   );
   check(
     Array.isArray(g.names) &&
-      integer(g.names.length, 2, 12) &&
+      integer(g.names.length, 1, 12) &&
       names(g.names).every((n, i) => n === g.names[i] && n.length <= 36),
-    '使用 2～12 个不同名称，每个不超过 36 字',
+    '使用 1～12 个不同名称，每个不超过 36 字',
   );
   check(
     Array.isArray(g.events) &&
@@ -5408,29 +5511,127 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
     );
   }
   function setup() {
-    const active = roster().filter((x) => x.enabled),
-      list = active.some((x) => x.name.trim()) ? active.map((x) => x.name.trim()) : officeCast;
+    const slots = roster();
+    const defaults = [...new Set([...officeCast, ...artSource.images.map((x) => x.name)])];
+    // An untouched draft has six enabled but unnamed seats. Respect each
+    // checkbox individually, including when all of them have been cleared.
+    const blank = !slots.some((x) => x.name.trim());
+    const initial = slots
+      .map((x, i) => (x.enabled ? x.name.trim() || (blank ? defaults[i] : '') : ''))
+      .filter(Boolean);
+    const options = new Map();
+    for (const name of [...initial, ...defaults, ...slots.map((x) => x.name.trim())]) {
+      if (name && !options.has(clean(name))) options.set(clean(name), name);
+    }
+    const picked = new Set(initial.map(clean));
     prior = read();
     modal(
       'AI 股神大赛',
-      '<p>每人 100 万虚拟资金，6 家虚构公司，按收盘总资产排名。全程离线。使用大厅启用席位，空名单默认六人。每个 AI 请用独立窗口。</p><div class="mk-roster">' +
-        list.map((x) => '<span>' + portrait(x) + esc(x || '待填型号') + '</span>').join('') +
-        '</div>' +
-        '<p>返回大厅可更换参赛者。正式局独立自动保存一局，演示不占存档。</p><label>比赛轮数　<input id="mkRounds" type="number" min="3" max="15" value="12">　3～15 轮</label><label><input type="checkbox" id="mkTalk"> 每轮先讨论再下单，每人两次复制</label><p>默认每人一次，收盘后公布理由。系统自动生成隐蔽种子，赛后公开。不要把主持人备份交给参赛者。</p><div class="mk-actions">' +
-        btn('mkStart', '生成开局承诺', 'primary') +
-        (prior ? btn('mkResume', '继续上次对局', 'soft') : '') +
-        mkImport +
-        '</div>',
+      `
+      <p>每人 100 万虚拟资金 · 6 家虚构公司 · 按收盘总资产排名</p>
+      <div class="mk-picker-head"><h3>参赛选手　<span id="mkSeats" aria-live="polite"></span></h3>
+      ${btn('mkDefaults', '默认 6 人', 'soft')}${btn('mkEmpty', '清空')}</div>
+      <p>点头像加入或移除，点「仅选」直接单人试玩。只调整本局。</p>
+      <div id="mkRoster" class="mk-roster"></div>
+      <div class="mk-custom"><input id="mkName" maxlength="36" aria-label="自定义选手名称" placeholder="输入其他型号或自定义名称">${btn('mkAdd', '＋ 添加选手')}</div>
+      <div id="mkNotice" role="status"></div>
+      <label>比赛轮数　<input id="mkRounds" type="number" min="3" max="15" value="12">　3～15 轮</label>
+      <label><input type="checkbox" id="mkTalk"> 每轮先讨论再下单 <small id="mkTalkHint"></small></label>
+      <p>正式局独立自动保存一局。每位选手请用独立会话，私有备份含种子，请勿分享。</p>
+      <div class="mk-actions">${btn('mkStart', '生成开局承诺', 'primary')}${prior ? btn('mkResume', '继续上次对局', 'soft') : ''}${mkImport}</div>`,
     );
+    $('modal').classList.add('mk-setup');
+    const list = () => [...options].filter(([key]) => picked.has(key)).map(([, name]) => name);
+    function update(message = '') {
+      const n = picked.size;
+      const error = !n
+        ? '请至少选择 1 位选手。'
+        : n > 12
+          ? '最多选择 12 人，请移除多余选手。'
+          : list().some((name) => name.length > 36)
+            ? '请移除超过 36 字的名称并重新添加。'
+            : '';
+      $('mkSeats').textContent = n + ' / 12 人';
+      $('mkStart').disabled = !!error;
+      $('mkNotice').textContent = message || error || (n === 12 ? '已满 12 人，移除一位后可更换。' : '');
+      $('mkTalk').disabled = n < 2;
+      if (n < 2) $('mkTalk').checked = false;
+      $('mkTalkHint').textContent = n === 1 ? '单人直接下单，每轮一次复制' : '至少 2 人，每人两次复制';
+      $('mkAdd').disabled = n >= 12;
+      const cards = $('mkRoster').children;
+      [...options.keys()].forEach((key, i) => {
+        const on = picked.has(key);
+        const button = cards[i].firstElementChild;
+        button.setAttribute('aria-pressed', on);
+        button.disabled = !on && n >= 12;
+        button.lastElementChild.textContent = on ? '−' : '＋';
+        button.setAttribute('aria-label', (on ? '移除 ' : '加入 ') + options.get(key));
+      });
+    }
+    function renderOptions() {
+      $('mkRoster').innerHTML = [...options]
+        .map(
+          ([, name], i) =>
+            `<div><button type="button" data-pick="${i}">${portrait(name)}<b>${esc(name)}</b><span></span></button><button type="button" data-only="${i}" aria-label="仅选 ${esc(name)}">仅选</button></div>`,
+        )
+        .join('');
+    }
+    renderOptions();
+    update(picked.size < initial.length ? '已合并重复名称。' : '');
+    $('mkRoster').onclick = (e) => {
+      const target = e.target.closest('button');
+      if (!target || target.disabled) return;
+      const { pick, only } = target.dataset;
+      const key = [...options.keys()][Number(pick ?? only)];
+      if (only !== undefined) picked.clear();
+      if (picked.has(key)) picked.delete(key);
+      else picked.add(key);
+      update();
+    };
+    click('mkEmpty', () => {
+      picked.clear();
+      update();
+    });
+    click('mkDefaults', () => {
+      picked.clear();
+      officeCast.forEach((name) => picked.add(clean(name)));
+      update();
+    });
+    click('mkAdd', () => {
+      const input = $('mkName'),
+        name = input.value.trim(),
+        key = clean(name);
+      if (!line(name, 36)) return update('请输入 1～36 字的选手名称。');
+      if (picked.has(key)) return update('该选手已在本局，无需重复添加。');
+      if (!options.has(key)) {
+        options.set(key, name);
+        renderOptions();
+      }
+      picked.add(key);
+      input.value = '';
+      update();
+    });
+    $('mkName').onkeydown = (e) => {
+      if (e.key === 'Enter' && !e.isComposing) {
+        e.preventDefault();
+        $('mkAdd').click();
+      }
+    };
     imports();
     act('mkResume', resume);
     act('mkStart', async () => {
       if (prior && !confirm('开新局将替换上次股神大赛自动存档。请确保已导出需要的备份。')) return;
-      const s = await mkCreate(list, $('mkRounds').valueAsNumber, $('mkTalk').checked);
+      const s = await mkCreate(list(), $('mkRounds').valueAsNumber, $('mkTalk').checked);
       if (!$('mkStart')) return;
       modal(
         '开局承诺已生成',
-        '<p>请在发放第一条提示前保留这份 SHA-256 承诺。开赛后它也会出现在全部选手提示和观众窗口，完赛时公布种子。</p><code class="mk-code">' +
+        '<p><b>' +
+          s.g.names.length +
+          ' 人 · ' +
+          s.g.rounds +
+          ' 轮</b>　' +
+          esc(s.g.names.join('、')) +
+          '</p><p>请在发放第一条提示前保留这份 SHA-256 承诺。开赛后它也会出现在全部选手提示和观众窗口，完赛时公布种子。</p><code class="mk-code">' +
           s.g.commit +
           '</code><div class="mk-actions">' +
           btn('mkCommitCopy', '复制承诺') +

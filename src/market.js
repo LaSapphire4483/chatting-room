@@ -275,7 +275,7 @@ export async function mkCreate(roster, rounds = 12, talk = false, demo = false, 
     version: 1,
     rounds,
     names: names(roster),
-    talk,
+    talk: roster.length > 1 && talk,
     demo,
     seed,
     events: [],
@@ -354,9 +354,9 @@ export async function mkRestore(file) {
   );
   check(
     Array.isArray(g.names) &&
-      integer(g.names.length, 2, 12) &&
+      integer(g.names.length, 1, 12) &&
       names(g.names).every((n, i) => n === g.names[i] && n.length <= 36),
-    '使用 2～12 个不同名称，每个不超过 36 字',
+    '使用 1～12 个不同名称，每个不超过 36 字',
   );
   check(
     Array.isArray(g.events) &&

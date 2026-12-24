@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.js",
     "test": "node --test tests/*.test.js",
-    "browser": "npm run build && python3 tests/browser.py && python3 tests/three.py && python3 tests/challenge.py && python3 tests/company.py && python3 tests/topics.py && python3 tests/market.py"
+    "browser": "npm run build && python3 tests/browser.py && python3 tests/three.py && python3 tests/challenge.py && python3 tests/company.py && python3 tests/topics.py && python3 tests/market.py && python3 tests/market_seats.py"
   },
   "engines": {
     "node": ">=22"
