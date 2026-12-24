@@ -17,6 +17,9 @@ const script = [
   'portraits',
   'views',
   'storage',
+  'market',
+  'market-view',
+  'market-ui',
   'app',
 ]
   .map((f) =>
@@ -30,7 +33,7 @@ writeFileSync(
   `<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
-<title>AI 假面聊天室</title><style>${read('style.css')}</style></head>
+<title>AI 假面聊天室</title><style>${read('style.css')}${read('market.css')}</style></head>
 <body><main id="app"></main><script>'use strict';(function(){
 document.currentScript.remove();
 const artSource=${inline(metadata)},artLicense=${inline(license)},embeddedArt=${inline(art)};

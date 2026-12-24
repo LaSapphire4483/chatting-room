@@ -1,0 +1,614 @@
+/* AMX paper exchange */
+.mk-banner {
+  background: linear-gradient(112deg, #101f38, #14395a 72%, #175375);
+}
+.mk-emblem,
+.mk-logo .mk-icon {
+  display: grid;
+  place-items: center;
+  background: #9ff0ba;
+  color: #123654;
+  border-radius: 12px;
+  padding: 9px;
+}
+.mk-icon {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  vertical-align: middle;
+}
+.mk-emblem .mk-icon {
+  width: 30px;
+  height: 30px;
+}
+.mk {
+  --ink: #152745;
+  --muted: #637392;
+  --line: #dfe6f0;
+  background: #f2f6fa;
+  min-height: 100dvh;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.mk-nav,
+.mk-logo,
+.mk-row,
+.mk h3,
+.mk-person,
+.mk-actions,
+.mk-roster,
+.mk-roster span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.mk-nav,
+.mk-actions,
+.mk-roster {
+  flex-wrap: wrap;
+}
+.mk-roster {
+  margin: 18px auto;
+}
+.mk-roster span {
+  background: #eef4ff;
+  border-radius: 12px;
+  padding: 6px 10px;
+}
+.mk-nav {
+  background: white;
+  border-bottom: 1px solid var(--line);
+  padding: 12px max(2vw, (100vw - 1640px)/2);
+}
+.mk-logo {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+  font-weight: 900;
+  margin-right: 10px;
+}
+.mk-logo .mk-icon {
+  width: 40px;
+  height: 40px;
+}
+.mk-wrap,
+.mk-body {
+  display: grid;
+  gap: 16px;
+  align-items: start;
+}
+.mk-wrap,
+.mk.audience .mk-body {
+  margin: auto;
+  max-width: 1680px;
+  padding: 18px 2vw 30px;
+}
+.mk-wrap {
+  grid-template-columns: minmax(0, 1fr) clamp(285px, 23vw, 360px);
+}
+.mk-body {
+  grid-template-columns: minmax(0, 1.85fr) minmax(268px, 1fr);
+}
+.mk-overview {
+  display: grid;
+  gap: 12px;
+}
+.mk-hero,
+.mk-card,
+.mk-panel {
+  border-radius: 18px;
+  box-shadow: 0 3px 10px #12325406;
+}
+.mk-hero {
+  color: white;
+  background:
+    radial-gradient(ellipse at 84% 180%, #306896, transparent 64%),
+    linear-gradient(100deg, #101e39, #203962);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 17px 21px;
+  position: relative;
+}
+.mk-hero h2 {
+  font-size: 23px;
+  line-height: 1.6;
+  letter-spacing: 0.1px;
+}
+.mk-hero small,
+.mk-hero span,
+.mk-proof summary {
+  color: #bbcdec;
+  font-size: 12px;
+}
+.mk-hero h2 small {
+  font-size: 15px;
+}
+.mk-index {
+  text-align: right;
+  min-width: 120px;
+}
+.mk-index strong {
+  display: block;
+  font:
+    700 25px/1.2 'Segoe UI',
+    sans-serif;
+  color: #9af4c5;
+}
+.mk-index .mk-spark {
+  display: block;
+  width: 132px;
+  height: 37px;
+}
+.mk-proof,
+.mk-investor,
+.mk-save {
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.mk-proof summary {
+  font: 12px/1.7 monospace;
+  cursor: pointer;
+  letter-spacing: 0.1px;
+}
+.mk-proof summary:hover {
+  background: transparent;
+  color: white;
+}
+.mk-proof code,
+.mk-code,
+.mk-final code {
+  display: block;
+  word-break: break-all;
+  font-size: 12px;
+  margin: 6px 0;
+  user-select: all;
+}
+.mk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mk-card,
+.mk-panel {
+  border: 1px solid var(--line);
+  background: white;
+  margin: 0;
+}
+.mk-card {
+  padding: 12px 13px;
+}
+.mk-row {
+  gap: 6px;
+  line-height: 1.4;
+}
+.mk-row i {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--accent) 12%, white);
+  color: var(--accent);
+  border-radius: 9px;
+  flex: none;
+}
+.mk-row b {
+  font-size: 14px;
+}
+.mk-row em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--muted);
+}
+.mk-row.quote {
+  justify-content: space-between;
+  margin: 8px 0;
+  font-size: 12px;
+  font-weight: bold;
+}
+.mk-row.quote strong {
+  font-size: 23px;
+  line-height: 1.2;
+}
+.mk-spark {
+  width: 54%;
+  height: auto;
+  max-height: 54px;
+}
+.mk-stats {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #eef1f6;
+  padding-top: 7px;
+  gap: 3px;
+  font-size: 12px;
+}
+.mk-stats small {
+  display: block;
+  line-height: 1.25;
+  font-size: 11px;
+}
+.mk .gain {
+  color: #007e65;
+}
+.mk .loss {
+  color: #c54126;
+}
+.mk .flat {
+  color: #647494;
+}
+.mk-panel {
+  padding: 16px 18px;
+}
+.mk h3 {
+  font-size: 16px;
+}
+.mk h3 .mk-icon {
+  color: #4362b4;
+}
+.mk h3 small {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 500;
+}
+.mk-wire {
+  align-self: stretch;
+  border-top: 4px solid #4b68cf;
+}
+.mk-item,
+.mk-opinion {
+  padding: 11px 0;
+  border-top: 1px solid #e8edf4;
+  font-size: 13px;
+  line-height: 1.7;
+}
+.mk-item:first-of-type {
+  margin-top: 12px;
+}
+.mk-item b {
+  display: inline-block;
+  font-size: 11px;
+  color: #234da6;
+  background: #ecf2ff;
+  padding: 2px 7px;
+  border-radius: 6px;
+  margin-right: 7px;
+}
+.mk-item .rumor {
+  background: #fff2d9;
+  color: #93530a;
+}
+.mk-league h3,
+.mk-close h3 {
+  margin-bottom: 10px;
+}
+.mk-investor {
+  border-top: 1px solid #e8edf4;
+  border-radius: 0;
+}
+.mk-investor summary {
+  display: grid;
+  grid-template-columns: 20px 38px 1fr 18% 20% 14%;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 0;
+  line-height: 1.4;
+  list-style: none;
+}
+.mk-investor .portrait,
+.mk-opinion .portrait {
+  width: 36px;
+  height: 36px;
+}
+.mk-investor .mk-spark {
+  width: 100%;
+  height: 32px;
+}
+.mk-place {
+  font: bold 16px monospace;
+  color: #647696;
+}
+.mk-investor:first-of-type .mk-place {
+  color: #af6902;
+}
+.mk-weight,
+.mk-meter {
+  height: 5px;
+  border-radius: 6px;
+  overflow: hidden;
+  display: flex;
+  background: #e3e9f2;
+  margin-top: 6px;
+  max-width: 160px;
+}
+.mk-amt,
+.mk-ret {
+  text-align: right;
+}
+.mk-amt small {
+  font-weight: 500;
+  font-size: 11px;
+  display: block;
+}
+.mk-foot,
+.mk-detail {
+  font-size: 12px;
+  color: #637392;
+  line-height: 1.6;
+}
+.mk-detail {
+  padding: 5px 0 12px;
+}
+.mk-foot {
+  margin-bottom: 0;
+}
+.mk-summary,
+.mk-cash {
+  background: #eef6fa;
+  color: #194362;
+  border-radius: 12px;
+  padding: 11px 13px;
+  font-size: 13px;
+}
+.mk-summary b {
+  display: block;
+  margin-bottom: 4px;
+}
+.mk-opinion {
+  display: flex;
+  align-items: start;
+  gap: 9px;
+}
+.mk-opinion b {
+  font-size: 12px;
+}
+.mk-final,
+.mk-audit-panel {
+  grid-column: 1/-1;
+}
+.mk-desk {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  position: sticky;
+  top: 12px;
+  max-height: calc(100dvh - 24px);
+  overflow: auto;
+}
+.mk-person .portrait {
+  width: 46px;
+  height: 46px;
+}
+.mk-meter {
+  max-width: none;
+  margin-top: 0;
+  height: 6px;
+}
+.mk-meter b {
+  background: #087d71;
+}
+.mk-desk .primary {
+  background: #174eb5;
+  color: white;
+  border: none;
+}
+.mk-desk .primary:hover {
+  background: #153976;
+}
+.mk-desk label {
+  font-size: 13px;
+}
+.mk-desk textarea {
+  font-size: 13px;
+  padding: 10px;
+  line-height: 1.45;
+}
+.mk-cash p {
+  margin: 3px 0 0;
+  font-size: 12px;
+}
+#mkStatus {
+  white-space: pre-wrap;
+  font-size: 13px;
+  color: #475e80;
+  line-height: 1.65;
+}
+.mk-actions {
+  margin: 8px 0;
+}
+.mk-desk .mk-actions {
+  margin: 0;
+  gap: 8px;
+}
+.mk-actions button,
+.mk-file {
+  flex: auto;
+  text-align: center;
+  font-size: 13px;
+}
+.mk-file {
+  border: 1px solid #d8e0ec;
+  cursor: pointer;
+  border-radius: 10px;
+  padding: 9px 8px;
+}
+.mk-save {
+  border-top: 1px solid #e8edf4;
+  padding-top: 12px;
+  font-size: 13px;
+}
+.mk-save summary {
+  margin-bottom: 6px;
+}
+.mk h4 {
+  margin: 12px 0 4px;
+}
+.mk.audience .mk-body {
+  max-width: 1380px;
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
+}
+.audience .mk-card {
+  padding: 13px 18px;
+}
+.audience .mk-item,
+.audience .mk-opinion {
+  font-size: 15px;
+}
+.audience .mk-panel h3 {
+  font-size: 18px;
+}
+@media (max-width: 1210px) {
+  .mk-wrap {
+    grid-template-columns: minmax(0, 1fr) 282px;
+  }
+  .mk-body {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mk-overview,
+  .mk-league {
+    grid-column: 1/-1;
+  }
+  .mk-close {
+    grid-row: 2;
+    grid-column: 2;
+    max-height: 415px;
+    overflow: auto;
+  }
+  .audience .mk-overview,
+  .audience .mk-league,
+  .audience .mk-close {
+    grid-column: auto;
+    grid-row: auto;
+  }
+  .audience .mk-close {
+    max-height: none;
+  }
+}
+@media (max-width: 960px) {
+  .mk-wrap {
+    display: flex;
+    flex-direction: column;
+  }
+  .mk-wrap > * {
+    width: 100%;
+  }
+  .mk-desk {
+    order: -1;
+    position: static;
+    max-height: none;
+  }
+  .mk.audience .mk-body {
+    grid-template-columns: 1fr 1fr;
+  }
+  .audience .mk-overview,
+  .audience .mk-league {
+    grid-column: 1/-1;
+  }
+  .audience .mk-close {
+    grid-column: 2;
+    grid-row: 2;
+    max-height: 400px;
+    overflow: auto;
+  }
+}
+@media (max-width: 680px) {
+  .mk-nav {
+    padding: 10px;
+  }
+  .mk-logo {
+    font-size: 17px;
+    margin: 0;
+  }
+  .mk-nav small {
+    flex: 1 1 110px;
+  }
+  .mk-wrap,
+  .mk.audience .mk-body {
+    padding: 10px;
+  }
+  .mk-body,
+  .mk.audience .mk-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .mk-body > * {
+    width: 100%;
+  }
+  .mk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+  .mk-card,
+  .audience .mk-card {
+    padding: 10px;
+    border-radius: 13px;
+  }
+  .mk-row {
+    gap: 4px;
+  }
+  .mk-row i {
+    width: 24px;
+    height: 24px;
+  }
+  .mk-row b {
+    font-size: 13px;
+  }
+  .mk-row em {
+    display: none;
+  }
+  .mk-row.quote strong {
+    font-size: 20px;
+  }
+  .mk-row.quote .mk-spark {
+    width: 48%;
+  }
+  .mk-panel {
+    padding: 13px;
+  }
+  .mk-investor summary {
+    grid-template-columns: 15px 30px 1fr 23% 17%;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .mk-investor .portrait {
+    width: 29px;
+    height: 29px;
+  }
+  .mk-investor .mk-spark {
+    display: none;
+  }
+  .mk-amt small {
+    font-size: 10px;
+  }
+  .mk-hero {
+    padding: 14px;
+    gap: 5px;
+  }
+  .mk-hero h2 {
+    font-size: 17px;
+  }
+  .mk-hero h2 small {
+    font-size: 12px;
+  }
+  .mk-hero span,
+  .mk-proof summary {
+    font-size: 10px;
+  }
+  .mk-index {
+    min-width: 84px;
+  }
+  .mk-index .mk-spark {
+    width: 84px;
+  }
+  .mk-close,
+  .audience .mk-close {
+    max-height: none;
+  }
+  .mk-banner .mk-emblem {
+    display: none;
+  }
+}

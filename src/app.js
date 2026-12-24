@@ -278,6 +278,7 @@ function host() {
           btn('history', '我的对局 · ' + db.games.length),
       ) +
       `<div class="lobby"><section class="hero"><div><small>AI MASQUERADE　/　游戏大厅</small><h1>谁藏在面具后？</h1><p>你来主持，AI 来猜。复制发言，开启一场匿名群聊。</p></div><div class="art">${[1, 4, 0, 2, 3].map((x) => bot(x)).join('')}</div></section>
+ <section class="office-banner mk-banner"><div class="mk-emblem">${mkIcon(6)}</div><div class="grow"><strong>AI 股神大赛</strong><div>100 万虚拟资金 · 6 家虚构公司 · 密封下单，同价成交</div></div>${btn('stockDemo', '试玩股神大赛', 'trial')}${btn('stockSetup', '开局与存档', 'office-select')}</section>
  <section class="office-banner"><div class="cast">${officeCast.slice(0, 3).map(portrait).join('')}</div><div class="grow"><strong>AI 身份迷局　·　今天谁被裁员？</strong><div>6 个 AI 公开亮相，暗中争取各自的利益。8 次表决决定公司的命运。</div></div>${btn('companyDemo', '试玩公司局', 'trial')}${btn('officeSetup', d.company ? '已选择公司局 ↓' : '设置正式局', 'office-select')}</section>
  <div class="setup"><section class="panel"><div class="row wrap"><h2 class="grow">参赛席位</h2>${btn('example', '示例名单', 'soft')}${btn('bulk', '批量粘贴')}${btn('templates', '名单模板')}</div>
  <p id="summary"></p>
@@ -407,6 +408,8 @@ function host() {
           summary();
           save();
         };
+    click('stockSetup', stockDesk.setup);
+    click('stockDemo', () => stockDesk.demo().catch((e) => toast(e.message)));
     click('officeSetup', () => {
       $('company').click();
       $('company').scrollIntoView({ block: 'center' });
@@ -1373,6 +1376,27 @@ function host() {
         }),
       );
     });
+  }
+  const stockDesk = mkRoom({
+    root,
+    modal,
+    toast,
+    click,
+    showScreen,
+    send: (data) => {
+      mode = 'market';
+      frame = data;
+      sync();
+    },
+    home: lobby,
+    roster: () => db.draft.slots,
+  });
+  if (location.hash === '#market') {
+    stockDesk.resume().catch((e) => {
+      lobby();
+      toast(e.message);
+    });
+    return;
   }
   const current = db.games.find((x) => x.id === db.current);
   if (current) {
