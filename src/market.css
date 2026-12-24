@@ -838,3 +838,114 @@ dialog.mk-setup {
     padding: 8px;
   }
 }
+
+/* AMX3: separate unverified reporting, market guidance and player claims. */
+.mk-legend {
+  margin-top: 8px;
+  color: #87511e;
+  background: #fff3dd;
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.mk-story {
+  border-top: 1px solid #e5ebf3;
+  padding: 10px 0;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.mk-story:first-of-type {
+  border-top: 0;
+}
+.mk-story > div:first-child > b {
+  display: inline-block;
+  font-size: 12px;
+  padding: 1px 7px;
+  background: #e9efff;
+  color: #2c4fb2;
+  border-radius: 6px;
+}
+.mk-story small {
+  display: block;
+  color: #546478;
+  margin-top: 3px;
+}
+.mk-bulletin .mk-item,
+.audience .mk-bulletin .mk-item {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.mk-bulletin .mk-item:first-of-type {
+  margin-top: 7px;
+}
+.mk-facts {
+  margin-top: 8px;
+}
+.mk-facts summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 7px 0 2px;
+  font-size: 13px;
+}
+.mk-facts summary::before {
+  content: '▸';
+}
+.mk-facts[open] summary::before {
+  content: '▾';
+}
+.mk-yes,
+.mk-no {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mk-yes {
+  color: #086350;
+  background: #dbf5eb;
+}
+.mk-no {
+  color: #ad3519;
+  background: #ffe6df;
+}
+.mk-facts article {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.mk-facts p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.mk-verdict {
+  margin-top: 5px;
+  color: #314365;
+  font-size: 13px;
+}
+.mk-verdict div {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #4545a4;
+  font-weight: 600;
+}
+@media (max-width: 680px) {
+  .mk-body .mk-wire:has(.mk-legend) {
+    order: -1;
+  }
+  .mk-body .mk-highlights {
+    order: -2;
+  }
+  .mk:not(.audience) .mk-wrap .mk-desk {
+    order: -1;
+  }
+  .mk-facts summary {
+    gap: 4px;
+  }
+  .mk-yes,
+  .mk-no {
+    padding: 2px 5px;
+  }
+}

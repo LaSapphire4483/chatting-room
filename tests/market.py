@@ -1,4 +1,4 @@
-"""Offline AMX2 acceptance using only synthetic entries. No model connections."""
+"""Offline AMX3 acceptance using only synthetic entries. No model connections."""
 import hashlib
 import json
 import os
@@ -34,7 +34,7 @@ with sync_playwright() as w:
         return page.evaluate("navigator.clipboard.readText()")
 
     def game():
-        return page.evaluate("JSON.parse(localStorage.getItem('amx1:'+location.pathname))")
+        return page.evaluate("JSON.parse(localStorage.getItem('amx3:'+location.pathname))")
 
     def export(name):
         if not page.locator('#'+name).is_visible():
@@ -85,7 +85,7 @@ with sync_playwright() as w:
     page.wait_for_selector('#mkCopy')
     g=game()
     assert g['commit']==commitment
-    encoded=json.dumps(['AMX2',12,g['names'],True,False,[40,50,75],g['seed']],ensure_ascii=False,separators=(',',':'))
+    encoded=json.dumps(['AMX3',12,g['names'],True,False,[40,50,75,4,6],g['seed']],ensure_ascii=False,separators=(',',':'))
     assert hashlib.sha256(encoded.encode()).hexdigest()==commitment
     expect(screen.locator('.mk-proof')).to_contain_text(commitment)
     assert screen.locator('.mk-final').count()==0
@@ -150,7 +150,7 @@ with sync_playwright() as w:
             click('mkHistory')
             expect(screen.locator('.mk-hero')).to_contain_text('收盘回看')
             assert '第 01' in screen.inner_text('.mk-hero')
-            assert '上期财报' not in screen.inner_text('.mk-wire')
+            assert '已核财报' not in screen.inner_text('.mk-bulletin') and 'R2-' not in screen.content()
             click('mkReturn')
             expect(screen.locator('.mk-hero')).to_contain_text('盘前讨论')
             assert '第 02' in screen.inner_text('.mk-hero')

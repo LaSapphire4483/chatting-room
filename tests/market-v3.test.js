@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import {
-  mkCreate,
+  mkCreate as createWithVersion,
   mkFrame,
   mkPrompt,
   mkTemplate,
@@ -19,6 +19,8 @@ import {
   mkReportText,
 } from '../src/market.js';
 
+const mkCreate = (roster, rounds, talk, demo, seed, version = 2) =>
+  createWithVersion(roster, rounds, talk, demo, seed, version);
 const seed = '0'.repeat(64),
   seats = ['甲', '乙'];
 const submit = (s, text = '观察', orders = []) =>

@@ -1,6 +1,6 @@
 // The market has a separate journal and never reads the identity or role cards.
 function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
-  const storage = 'amx1:' + location.pathname;
+  const storage = 'amx3:' + location.pathname;
   let session,
     at = null,
     prior = null,
@@ -100,7 +100,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
   }
   function rulesPanel() {
     modal(
-      '交易规则 · AMX' + session.g.version + (session.g.version === 1 ? ' 旧规则' : ''),
+      '交易规则 · AMX' + session.g.version + (session.g.version < 3 ? ' 旧规则' : ''),
       '<p>' +
         mkRuleText(session.g.version) +
         '</p><p>盘前讨论和下单分别同时公布。每一阶段交齐前，后提交者看不到本阶段其他人的提交。可以不交易。末轮持股按收盘价计值，清算持股注销。净流是模拟现金流指数。涨跌颜色为绿涨、橙跌。</p><div class="table"><table><tr><th>公司</th><th>降息敞口</th><th>金属涨价</th><th>传导来源</th></tr>' +
@@ -123,7 +123,9 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
         '</table></div><p>开局承诺使用 SHA-256，输入为 UTF-8 编码的紧凑 JSON 数组 ' +
         (session.g.version === 1
           ? '["AMX1",轮数,名称数组,是否讨论,是否演示,种子]'
-          : '["AMX2",轮数,名称数组,是否讨论,是否演示,[40,50,75],种子]') +
+          : session.g.version === 3
+            ? '["AMX3",轮数,名称数组,是否讨论,是否演示,[40,50,75,4,6],种子]'
+            : '["AMX2",轮数,名称数组,是否讨论,是否演示,[40,50,75],种子]') +
         '，请在首轮前保存原承诺。赛后导入公开回放可重算。主持人持有私档，必须可信。仅供虚构游戏。</p>',
     );
   }
@@ -145,7 +147,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
     modal(
       'AI 股神大赛',
       `
-      <p>AMX2 · 初始 100 万 · 手续费 0.4% · 单股买入后最高 50%</p>
+      <p>AMX3 · 每轮 4～6 条报道，真伪混合，收盘核查。100 万起步，费率 0.4%，单股上限 50%。</p>
       <div class="mk-picker-head"><h3>参赛选手　<span id="mkSeats" aria-live="polite"></span></h3>
       ${btn('mkDefaults', '默认 6 人', 'soft')}${btn('mkEmpty', '清空')}</div>
       <p>点头像加入或移除，点「仅选」直接单人试玩。只调整本局。</p>
@@ -241,7 +243,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
       const s = await mkCreate(list(), $('mkRounds').valueAsNumber, $('mkTalk').checked);
       if (!$('mkStart')) return;
       modal(
-        '开局承诺已生成 · AMX2',
+        '开局承诺已生成 · AMX3',
         '<p><b>' +
           s.g.names.length +
           ' 人 · ' +
@@ -311,7 +313,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
       .join('　') || '暂未持股'
   }</p></div>
   ${btn('mkCopy', s.phase === 'talk' ? '复制盘前讨论提示' : '复制下单提示', 'primary full')}
-  ${s.g.version === 2 ? '<small>提示含本席专属调查，请核对窗口后粘贴。赛后公开核对。</small>' : ''}
+  ${s.g.version >= 2 ? '<small>提示含本席专属调查，请核对窗口后粘贴。赛后公开核对。</small>' : ''}
   <label>粘贴本席 JSON<textarea id="mkRaw" rows="4" placeholder="自动校验编号、现金、持股和订单…" spellcheck="false"></textarea></label>
   <div id="mkStatus" role="status">已收 ${n} 份，交齐后统一${s.phase === 'trade' ? '成交' : '公开讨论'}。</div>
   ${btn('mkSubmit', s.phase === 'talk' ? '确认发言' : '确认密封提交', 'primary full', 'disabled')}

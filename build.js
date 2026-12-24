@@ -17,6 +17,7 @@ const script = [
   'portraits',
   'views',
   'storage',
+  'market-wire',
   'market',
   'market-view',
   'market-ui',

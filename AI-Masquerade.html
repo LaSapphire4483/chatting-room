@@ -2450,6 +2450,117 @@ dialog.mk-setup {
     padding: 8px;
   }
 }
+
+/* AMX3: separate unverified reporting, market guidance and player claims. */
+.mk-legend {
+  margin-top: 8px;
+  color: #87511e;
+  background: #fff3dd;
+  font-size: 12px;
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.mk-story {
+  border-top: 1px solid #e5ebf3;
+  padding: 10px 0;
+  line-height: 1.65;
+  font-size: 14px;
+}
+.mk-story:first-of-type {
+  border-top: 0;
+}
+.mk-story > div:first-child > b {
+  display: inline-block;
+  font-size: 12px;
+  padding: 1px 7px;
+  background: #e9efff;
+  color: #2c4fb2;
+  border-radius: 6px;
+}
+.mk-story small {
+  display: block;
+  color: #546478;
+  margin-top: 3px;
+}
+.mk-bulletin .mk-item,
+.audience .mk-bulletin .mk-item {
+  padding: 5px 0;
+  font-size: 13px;
+}
+.mk-bulletin .mk-item:first-of-type {
+  margin-top: 7px;
+}
+.mk-facts {
+  margin-top: 8px;
+}
+.mk-facts summary {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 7px 0 2px;
+  font-size: 13px;
+}
+.mk-facts summary::before {
+  content: '▸';
+}
+.mk-facts[open] summary::before {
+  content: '▾';
+}
+.mk-yes,
+.mk-no {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.mk-yes {
+  color: #086350;
+  background: #dbf5eb;
+}
+.mk-no {
+  color: #ad3519;
+  background: #ffe6df;
+}
+.mk-facts article {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.mk-facts p {
+  margin: 8px 0;
+  font-size: 12px;
+}
+.mk-verdict {
+  margin-top: 5px;
+  color: #314365;
+  font-size: 13px;
+}
+.mk-verdict div {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #4545a4;
+  font-weight: 600;
+}
+@media (max-width: 680px) {
+  .mk-body .mk-wire:has(.mk-legend) {
+    order: -1;
+  }
+  .mk-body .mk-highlights {
+    order: -2;
+  }
+  .mk:not(.audience) .mk-wrap .mk-desk {
+    order: -1;
+  }
+  .mk-facts summary {
+    gap: 4px;
+  }
+  .mk-yes,
+  .mk-no {
+    padding: 2px 5px;
+  }
+}
 </style></head>
 <body><main id="app"></main><script>'use strict';(function(){
 document.currentScript.remove();
@@ -4741,8 +4852,188 @@ function download(file, content) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-// AMX1 (legacy) and AMX2. Quotes, cash, commissions and asset values use integer cents.
+// AMX3 newsroom. It reads the economic inputs but has no way to change them.
+// The public story object never carries the selected truth bit or registry.
+const mkOutlets = [
+  '港湾财经',
+  '晨桥商报',
+  '风帆通讯',
+  '远岸观察',
+  '南星周刊',
+  '灯塔市场报',
+  '石榴快讯',
+  '方格商业',
+];
+const mkDesks = ['驻站记者称', '援引渠道商称', '根据走访记录称', '从行业简报获悉', '援引内部通报称'];
+const mkEvidence = {
+  home: ['经销商补货提速', '门店提货单减少', '内销签收总账'],
+  away: ['出口订舱升温', '口岸报关量走低', '海关放行清单'],
+  delivery: ['加班班次增加', '返工工单增多', '验收中心交付台账'],
+  metal: ['提货排队延长', '港区空仓减少', '交割库盘点表'],
+  credit: ['短拆报价下调', '拆借需求升温', '清算中心资金日报'],
+  audit: ['担保登记增加', '授信备案平稳', '审计组函证回执'],
+};
+// Independent cross-checks use industry-specific observations, never a verdict.
+const mkField = [
+  ['冶炼厂补库加快', '矿区提货车减少', '散货船订舱增加', '外港矿砂装运放缓'],
+  ['电芯排产加班', '车厂提货变慢', '海外电池包排柜增加', '电池出口舱位空置'],
+  ['新车上险增加', '展厅退订增多', '滚装船班次加密', '海外经销商压库'],
+  ['中转夜班增开', '分拨中心空闲', '跨境包裹积压待运', '国际航线减班'],
+  ['门店补货提速', '商圈客流下滑', '海外仓周转加快', '跨境退货率抬头'],
+  ['本地机房加装机柜', '园区用电负荷下降', '海外节点扩容', '境外机房退租增加'],
+];
+function mkMetric(topic, firm, label, value, alternative, unit, baseline, note) {
+  return { topic, firm, label, value, alternative, unit, baseline, note };
+}
+function mkRegistry(firms, quotes, inputs, watch, bytes) {
+  const { credit, metal } = inputs[0];
+  const rows = [];
+  // These two indices are observations of the same credit and supply shocks
+  // used in pricing. The magnitude is descriptive; only the side of 100 matters.
+  const indexed = (topic, i, label, direction, k, note) => {
+    const amount = 2 + (bytes[k] % 15);
+    const other = 2 + (bytes[k + 1] % 15);
+    rows.push(
+      mkMetric(topic, i, label, 100 + direction * amount, 100 - direction * other, '', 100, note),
+    );
+  };
+  indexed('credit', null, '同业资金投放指数', credit, 0, '高于 100 对应宽松，低于 100 对应收紧');
+  indexed(
+    'metal',
+    null,
+    '港口可交割库存指数',
+    -metal,
+    2,
+    '低于 100 对应金属紧缺，高于 100 对应供应宽松',
+  );
+  for (const [i, f] of firms.entries()) {
+    if (!quotes[i].price) continue;
+    const { demand, operation, uncovered } = inputs[i];
+    indexed('home', i, f.name + '内销新单指数', demand[0], 4 + i * 4, '相对 100 的方向计入内需景气');
+    indexed('away', i, f.name + '出口新单指数', demand[1], 6 + i * 4, '相对 100 的方向计入出口景气');
+    const sample = bytes[4 + i * 4] ^ bytes[6 + i * 4];
+    rows.push(
+      mkMetric(
+        'delivery',
+        i,
+        f.name + '交付效率指数',
+        100 + operation,
+        operation >= 0 ? 94 + (sample % 6) : 100 + (sample % 7),
+        '',
+        100,
+        '偏离 100 的点数计入利润增速',
+      ),
+    );
+    if (watch.includes(f.name))
+      rows.push(
+        mkMetric(
+          'audit',
+          i,
+          f.name + '新增表外债务占资产比',
+          uncovered,
+          uncovered ? 0 : 6 + (sample % 16),
+          '%',
+          0,
+          '补记债务影响审计扣分和现金流',
+        ),
+      );
+  }
+  return rows;
+}
+function mkCounterfactual(input, topic) {
+  if (topic === 'home' || topic === 'away') {
+    const demand = input.demand.slice();
+    demand[topic === 'home' ? 0 : 1] = 0;
+    return { ...input, demand };
+  }
+  const field = { credit: 'credit', metal: 'metal', delivery: 'operation', audit: 'uncovered' }[topic];
+  return { ...input, [field]: 0 };
+}
+function mkImpact(row, firms, moves, inputs, recalc) {
+  return firms.flatMap((f, j) => {
+    if (!moves[j].factors || (row.firm !== null && j !== row.firm)) return [];
+    const neutral = recalc(j, mkCounterfactual(inputs[j], row.topic));
+    return [[f.code, moves[j].next.price - neutral.next.price]];
+  });
+}
+function mkImpactText(impact) {
+  return (
+    impact
+      .map(([code, cents]) => code + ' ' + (cents > 0 ? '+' : '') + (cents / 100).toFixed(2))
+      .join(' · ') || '无在市标的'
+  );
+}
+async function mkDispatch({ round, firms, quotes, inputs, watch, moves, draw, shuffle, recalc }) {
+  const [plan, bytes, errors, leads, words, bylines] = await Promise.all(
+    ['layout', 'registry', 'accuracy', 'checks', 'wording', 'bylines'].map(draw),
+  );
+  const count = 4 + (plan[0] % 3);
+  const rows = mkRegistry(firms, quotes, inputs, watch, bytes);
+  const shuffled = await shuffle('topics', rows);
+  // Prefer a mix of primary orders and other facts; no seat or roster input.
+  const demand = shuffled.filter((x) => x.topic === 'home' || x.topic === 'away');
+  const others = shuffled.filter((x) => !demand.includes(x));
+  const chosen = [...demand.slice(0, 2), ...others.slice(0, 1)];
+  for (const x of shuffled) if (chosen.length < count && !chosen.includes(x)) chosen.push(x);
+  while (chosen.length < count) chosen.push(shuffled[chosen.length % shuffled.length]);
+  // Sometimes two independent desks publish contradictory numbers on one topic.
+  if (plan[1] % 4 === 0 && rows.length >= count) chosen[count - 1] = chosen[plan[2] % (count - 1)];
+  const flags = chosen.map((x, i) => errors[i] % 8 < 5);
+  for (const [i, x] of chosen.entries()) {
+    const first = chosen.indexOf(x);
+    if (first !== i) flags[i] = !flags[first];
+  }
+  if (flags.every((x) => x === flags[0])) flags[plan[3] % count] = !flags[0];
+  const order = await shuffle(
+    'order',
+    chosen.map((_, i) => i),
+  );
+  const sources = await shuffle('press', mkOutlets);
+  const news = [],
+    checks = [];
+  for (const [position, i] of order.entries()) {
+    const row = chosen[i],
+      id = 'R' + round + '-' + (position + 1);
+    let [up, down, record] = mkEvidence[row.topic];
+    if (row.topic === 'home' || row.topic === 'away') {
+      const idx = row.topic === 'home' ? 0 : 2;
+      [up, down] = mkField[row.firm].slice(idx, idx + 2);
+    }
+    const positive =
+      row.topic === 'metal'
+        ? row.value < 100
+        : row.topic === 'delivery'
+          ? row.value >= 100
+          : row.value > row.baseline;
+    const corroborates = leads[i] % 8 < 5;
+    const reported = flags[i] ? row.value : row.alternative;
+    const source = sources[position];
+    const phrase = mkDesks[bylines[i] % mkDesks.length];
+    const figure = reported + row.unit;
+    const claim = [
+      phrase + '，' + row.label + '报 ' + figure + '。',
+      '消息：' + row.label + '录得 ' + figure + '。',
+      '追踪：' + row.label + '最新读数为 ' + figure + '。',
+      phrase + '，' + row.label + '定在 ' + figure + '。',
+    ][words[i] % 4];
+    news.push({ id, source, claim, clue: positive === corroborates ? up : down });
+    checks.push({
+      id,
+      topic: row.topic,
+      firm: row.firm,
+      reported,
+      actual: row.value,
+      confirmed: reported === row.value,
+      evidence: record + '：' + row.label + '为' + row.value + row.unit + '。' + row.note + '。',
+      impact: mkImpact(row, firms, moves, inputs, recalc),
+    });
+  }
+  return { news, checks };
+}
+
+// AMX1 and AMX2 (legacy) and AMX3. Quotes, cash, commissions and asset values use integer cents.
 // Economic draws are domain separated from the roster and order history.
+
 
 
 
@@ -4771,6 +5062,7 @@ const mkRules =
   '利率宽松和金属涨价方向为 +1，反向为 −1。两项风向各有 75% 概率兑现。收盘变动基点＝方向乘各自敞口之和＋利润增速超预期的百分点×22＋供应链传导＋合同核实＋债务冲击，限 ±2000 基点。100 基点为 1%。矿价上涨利好矿业，压制电芯和整车。上轮上游或客户超预期至少 10 个点时传导 +150 基点，低于预期至少 10 个点时 −150。合同次轮收盘证实 +600、澄清 −400。隐性负债查实每点 −55，现金流为负且负债率≥85% 再扣 400。连续两轮告急且负债率达到 98% 时清算归零，不可交易。利润增速取常态＋经营偏差（−18 到 18，步长 3）＋4×利率方向＋取整(金属影响基点÷85)＋传导基点÷50＋合同基点÷50，限 −70%～90%。下期预期取实际与常态的均值并取整。每家公司有一次审计，可能增加 6～21 点债务。现金流指数取整自 34＋0.8×实际增速＋5×利率方向−0.42×原负债率−新增表外债。负债率加上表外债后，现金流为负再加 4 点，大于 16 则减 3 点，最终限 10%～120%。';
 // AMX2 settings are fixed for this rule version and covered by the commitment.
 const mkTerms = Object.freeze([40, 50, 75]); // fee bp, position %, survey accuracy %
+const mkPressTerms = Object.freeze([...mkTerms, 4, 6]);
 function mkRuleText(version) {
   if (version === 1) return mkRules;
   return (
@@ -4785,7 +5077,10 @@ function mkRuleText(version) {
       .replace('经营偏差（−18 到 18，步长 3）', '本期景气指数＋经营偏差（−6 到 6，步长 1）') +
     '本期景气＝取整(0.6×上期自身景气＋0.2×上期传导来源景气)＋内需与出口两项冲击，限 ±30。初始与退市来源按零。两渠道各自等概率走强或转弱，各贡献 ±7。每席每轮一条独立调查，对单个渠道方向判断有 ' +
     mkTerms[2] +
-    '% 命中率，与涨跌无直接对应。两阶段为同一条。赛后公开全部调查与结果。'
+    '% 命中率，与涨跌无直接对应。两阶段为同一条。赛后公开全部调查与结果。' +
+    (version === 3
+      ? '每轮编号报道中既有事实错误也有真实报道，收盘逐条核对。旁证是有噪声的独立抽样，约六成指向真实情况。指数基准 100，新单高于基准代表走强，交付效率减 100 是经营偏差，资金投放高对应宽松，可交割库存低对应金属紧缺。真实数据影响结算，报道本身不改价格。已核实资料、预测和合同传闻另列，预测落空不算报道造假。'
+      : '')
   );
 }
 const mkMoney = (n) => (n / 100).toFixed(2);
@@ -4803,7 +5098,15 @@ const mkCommit = (g) =>
     JSON.stringify(
       g.version === 1
         ? ['AMX1', g.rounds, g.names, g.talk, g.demo, g.seed]
-        : ['AMX2', g.rounds, g.names, g.talk, g.demo, mkTerms, g.seed],
+        : [
+            'AMX' + g.version,
+            g.rounds,
+            g.names,
+            g.talk,
+            g.demo,
+            g.version === 3 ? mkPressTerms : mkTerms,
+            g.seed,
+          ],
     ),
   );
 async function mkDraw(seed, label, r, version = 1) {
@@ -4888,8 +5191,8 @@ function mkMove(q, i, { credit, metal, contract, uncovered, operation, demand })
 }
 // Keep unpublished facts and survey reports out of the tape. Settled tape rows
 // become public ledger entries, while these private inputs only open at the end.
-async function mkDemand(seed, round) {
-  const bytes = await mkDraw(seed, 'demand', round, 2);
+async function mkDemand(seed, round, version) {
+  const bytes = await mkDraw(seed, 'demand', round, version);
   return mkFirms.map((_, j) => [0, 1].map((k) => (bytes[2 * j + k] % 2 ? 1 : -1)));
 }
 const mkChannel = ['内需', '出口'];
@@ -4912,14 +5215,14 @@ function mkReportText(h) {
     '%）'
   );
 }
-async function mkPermutation(seed, label, r, items) {
-  const draw = await mkDraw(seed, label, r, 2);
+async function mkPermutation(seed, label, r, items, version) {
+  const draw = await mkDraw(seed, label, r, version);
   const ring = [...items];
   let pos = 0;
   for (let j = ring.length - 1; j > 0; j--) {
     let value;
     do {
-      if (pos === draw.length) draw.push(...(await mkDraw(seed, label + '-' + pos, r, 2)));
+      if (pos === draw.length) draw.push(...(await mkDraw(seed, label + '-' + pos, r, version)));
       value = draw[pos++];
     } while (value >= 256 - (256 % (j + 1)));
     const k = value % (j + 1);
@@ -4939,17 +5242,18 @@ async function mkResearch(g, tape) {
     const r = day.round;
     const live = day.quotes.flatMap((q, j) => (q.price ? [j] : []));
     if (live.length !== ring.length) {
-      ring = await mkPermutation(g.seed, 'coverage', r, live);
+      ring = await mkPermutation(g.seed, 'coverage', r, live, g.version);
       // When firms must be shared, assign overlapping topics to randomized
       // slots instead of always giving the first and last seats an overlap.
       const seats = g.names.map((_, i) => i);
-      slots = seats.length > live.length ? await mkPermutation(g.seed, 'slots', r, seats) : seats;
-      side = await mkDraw(g.seed, 'channel', r, 2);
+      slots =
+        seats.length > live.length ? await mkPermutation(g.seed, 'slots', r, seats, g.version) : seats;
+      side = await mkDraw(g.seed, 'channel', r, g.version);
       start = r;
     }
-    const facts = await mkDemand(g.seed, r);
-    const noise = await mkDraw(g.seed, 'survey', r, 2);
-    const refs = await mkDraw(g.seed, 'receipt', r, 2);
+    const facts = await mkDemand(g.seed, r, g.version);
+    const noise = await mkDraw(g.seed, 'survey', r, g.version);
+    const refs = await mkDraw(g.seed, 'receipt', r, g.version);
     const n = ring.length;
     const reports = g.names.map((_, i) => {
       if (!n) return null;
@@ -5042,7 +5346,7 @@ async function mkTape(seed, rounds, version = 1) {
       }
     } else if (rumor) news.push(['等待核实', mkFirms[rumor.i].name + '的合同传闻将在本轮收盘核实。']);
     const resolving = r % 2 === 0 ? rumor : null;
-    const demand = version === 2 ? await mkDemand(seed, r) : null;
+    const demand = version >= 2 ? await mkDemand(seed, r, version) : null;
     if (demand && r > 1) {
       const peak = quotes
         .map((q, j) => ({ q, j }))
@@ -5062,16 +5366,16 @@ async function mkTape(seed, rounds, version = 1) {
         ]);
       }
     }
-    const moves = quotes.map((b, i) =>
-      mkMove(quotes, i, {
-        credit,
-        metal,
-        operation: ((ops[i] % 13) - 6) * (version === 1 ? 3 : 1),
-        demand: demand?.[i],
-        uncovered: audits[i].day === r ? audits[i].points : 0,
-        contract: resolving?.i === i ? (resolving.real ? 600 : -400) : 0,
-      }),
-    );
+    const inputs = quotes.map((b, i) => ({
+      credit,
+      metal,
+      operation: ((ops[i] % 13) - 6) * (version === 1 ? 3 : 1),
+      demand: demand?.[i],
+      uncovered: audits[i].day === r ? audits[i].points : 0,
+      contract: resolving?.i === i ? (resolving.real ? 600 : -400) : 0,
+    }));
+    const recalc = (i, input) => mkMove(quotes, i, input);
+    const moves = inputs.map((input, i) => recalc(i, input));
     const result = [
       ['政策落地', credit === 1 ? '降息落地，融资成本下降。' : '加息落地，融资成本上升。'],
       ['现货结算', metal === 1 ? '金属价格上行。' : '金属价格下行。'],
@@ -5096,7 +5400,37 @@ async function mkTape(seed, rounds, version = 1) {
         ]);
       if (!next.price) result.push(['清算退市', name + '连续告急，股权价值归零。']);
     });
-    days.push({ round: r, quotes, forecast, news, moves, result });
+    if (version === 3) {
+      const bulletin = [
+        [
+          '市场预期',
+          (rate > 0 ? '降息' : '加息') +
+            ' · 金属' +
+            (ore > 0 ? '看涨' : '看跌') +
+            '，各有 75% 概率兑现。',
+        ],
+        ...news
+          .slice(2)
+          .map(([kind, text]) => [
+            { 未核实: '合同传闻', 等待核实: '合同待核', 上期财报: '已核财报', 景气追踪: '已核景气' }[
+              kind
+            ] || kind,
+            text,
+          ]),
+      ];
+      const wire = await mkDispatch({
+        round: r,
+        firms: mkFirms,
+        quotes,
+        inputs,
+        watch,
+        moves,
+        recalc,
+        draw: (label) => mkDraw(seed, 'wire-' + label, r, version),
+        shuffle: (label, items) => mkPermutation(seed, 'wire-' + label, r, items, version),
+      });
+      days.push({ round: r, quotes, forecast, bulletin, ...wire, moves, result });
+    } else days.push({ round: r, quotes, forecast, news, moves, result });
     quotes = moves.map((x) => x.next);
   }
   return days;
@@ -5133,7 +5467,7 @@ function mkTrade(wallet, quotes, orders, version = 1) {
     const price = quotes[i].price,
       gross = price * Math.abs(qty),
       fee = Math.ceil((gross * (version === 1 ? 10 : mkTerms[0])) / 10000);
-    if (version === 2 && qty > 0) {
+    if (version >= 2 && qty > 0) {
       const capacity = mkCapacity(wallet, quotes, i);
       check(
         qty <= capacity,
@@ -5174,7 +5508,7 @@ async function mkCreate(
   talk = false,
   demo = false,
   seed = mkSeed(),
-  version = 2,
+  version = 3,
 ) {
   const g = {
     kind: 'amx-host',
@@ -5256,11 +5590,11 @@ async function mkRestore(file) {
   exact(
     g,
     'kind version rounds names talk demo seed events serial commit' +
-      (replay ? (g.version === 2 ? ' ledger research' : ' ledger') : ''),
+      (replay ? (g.version >= 2 ? ' ledger research' : ' ledger') : ''),
   );
   check(
     (replay || g.kind === 'amx-host') &&
-      (g.version === 1 || g.version === 2) &&
+      [1, 2, 3].includes(g.version) &&
       typeof g.demo === 'boolean' &&
       typeof g.talk === 'boolean',
     '不支持的文件',
@@ -5288,7 +5622,7 @@ async function mkRestore(file) {
   const s = {
     g,
     tape,
-    research: g.version === 2 ? await mkResearch(g, tape) : null,
+    research: g.version >= 2 ? await mkResearch(g, tape) : null,
     history: [],
     pending: [],
     wallets: g.names.map(mkWallet),
@@ -5347,7 +5681,15 @@ function mkFrame(s, count = s.history.length, reviewing = s.replay) {
       ? { seed: g.seed, ...(s.research ? { research: s.research } : {}) }
       : !live && count
         ? {}
-        : { open: { round: day.round, quotes: day.quotes, news: day.news, forecast: day.forecast } }),
+        : {
+            open: {
+              round: day.round,
+              quotes: day.quotes,
+              news: day.news,
+              forecast: day.forecast,
+              ...(g.version === 3 ? { bulletin: day.bulletin } : {}),
+            },
+          }),
   };
 }
 function mkRank(wallets) {
@@ -5359,7 +5701,7 @@ function mkPrompt(s) {
   const o = mkTemplate(s),
     d = mkFrame(s),
     i = s.pending.length,
-    modern = d.version === 2,
+    modern = d.version >= 2,
     report = s.research?.[d.history.length].reports[i],
     prev = d.history.at(-1),
     w = d.wallets[i];
@@ -5400,7 +5742,22 @@ function mkPrompt(s) {
       ' 轮。公开席位 ' +
       JSON.stringify(d.names),
     mkRuleText(d.version),
-    '系统新闻 ' + JSON.stringify(d.open.news),
+    ...(d.version === 3
+      ? [
+          '公告与预期（不参与辨伪） ' + JSON.stringify(d.open.bulletin),
+          '系统新闻 · 待核报道（编号、来源、说法、旁证） ' + JSON.stringify(d.open.news),
+          '上轮报道核查（实际因素相对中性情形的收盘价差，元/股，不可叠加） ' +
+            JSON.stringify(
+              (prev?.checks || []).map((c, j) => [
+                c.id,
+                prev.news[j].claim,
+                c.confirmed ? '属实' : '更正',
+                c.evidence,
+                mkImpactText(c.impact),
+              ]),
+            ),
+        ]
+      : ['系统新闻 ' + JSON.stringify(d.open.news)]),
     '已公布的上轮结算 ' + JSON.stringify(prev?.result || []),
     '报价表 [代码,公司,行业,元/股(0为退市),上期利润同比%,上期预期差百分点,常态增速%,本期预期%,负债率%,现金流指数,连续告急轮数,降息敞口,金属涨价敞口,传导来源' +
       (modern ? ',上期景气' : '') +
@@ -5432,6 +5789,13 @@ function mkPrompt(s) {
       JSON.stringify(prev?.trades.map((t) => t.fills) || []),
     '上期选手短评（非新闻，按席位顺序）' + JSON.stringify(prev?.trades.map((x) => x.reason) || []),
     '本轮已公开讨论（非新闻，按席位顺序）' + JSON.stringify(d.chat),
+    ...(d.version === 3
+      ? [
+          s.phase === 'talk'
+            ? '请挑一条待核报道，引用编号说出你相信或质疑的具体依据，可以试探对手。'
+            : '请在公开理由中引用一条报道编号，简述采信、质疑或不跟单的原因。可回应对手，勿照抄私有调查。',
+        ]
+      : []),
     s.phase === 'talk'
       ? '现在只讨论，不交订单。public 写一句看法，可质疑、误导或回应先前讨论，全部交齐后同时展示。'
       : '现在秘密下单。public 写一句自愿公开的投资依据，收盘才展示，不写私密数据。orders 为数组，例如 [{"code":"MT","qty":100}]。qty 是整数股，正买负卖，单笔绝对值 1～1000000，按可用现金和持仓填写，不操作填 []。',
@@ -5476,12 +5840,17 @@ function mkBot(s) {
     '控制杠杆风险，我更倾向',
   ];
   o.public = why[i % 6] + best.f.name + '。';
+  if (s.g.version === 3) {
+    const story = current.news[i % current.news.length];
+    const stance = i % 2 ? '我先打个问号，旁证也可能慢一步。' : '我暂时采信，但不把它当成涨价保证。';
+    o.public = story.id + ' ' + stance + o.public;
+  }
   if (s.phase === 'trade') {
     for (const x of list)
       if (w.shares[x.j] && x !== best) o.orders.push({ code: x.f.code, qty: -w.shares[x.j] });
     const qty = Math.min(
       Math.floor((w.cash * (0.24 + (i % 3) * 0.14)) / best.q.price),
-      s.g.version === 2 ? mkCapacity(w, current.quotes, best.j) : Infinity,
+      s.g.version >= 2 ? mkCapacity(w, current.quotes, best.j) : Infinity,
     );
     if (qty > 0 && best.score > -500) o.orders.push({ code: best.f.code, qty: Math.min(qty, 1000000) });
   }
@@ -5548,7 +5917,7 @@ function mkCards(d) {
      ['预期', mkSign(q.expect) + '%'],
      ['负债', q.debt + '%'],
      ['净流', mkSign(q.flow)],
-     ...(d.version === 2 ? [['景气', mkSign(q.trend || 0)]] : []),
+     ...(d.version >= 2 ? [['景气', mkSign(q.trend || 0)]] : []),
    ]
      .map(([key, v]) => '<div><small>' + key + '</small><b>' + (!q.price ? '—' : v) + '</b></div>')
      .join('')}</div></article>`;
@@ -5602,6 +5971,35 @@ const mkFills = (trades) =>
   trades
     .map((t) => t.code + ' ' + mkSign(t.qty) + ' 股 × ' + mkMoney(t.price) + '，费用 ' + mkMoney(t.fee))
     .join(' / ') || '不交易';
+function mkWire(day, closed) {
+  return (
+    `<h3>${mkIcon(7)} ${closed ? '盘前报道回看' : '真假快讯'}<small>${closed ? '已核对' : '收盘核实'} · ${day.news.length} 条</small></h3>
+    <div class="mk-legend">编号报道真伪混合 · 旁证也可能有误</div>` +
+    day.news
+      .map(
+        (n, i) => `<article class="mk-story">
+      <div><b>${esc(n.id)}</b> <strong>${esc(n.source)}</strong>${esc(n.claim)}</div>
+      <small>旁证　${esc(n.clue)}</small>
+      ${closed ? mkVerdict(day.checks[i]) : ''}</article>`,
+      )
+      .join('')
+  );
+}
+function mkVerdict(c) {
+  return `<div class="mk-verdict"><b class="${c.confirmed ? 'mk-yes' : 'mk-no'}">${c.confirmed ? '属实' : '更正'}</b> ${esc(c.evidence)}
+  <div>实际影响　${esc(mkImpactText(c.impact))} 元/股</div></div>`;
+}
+function mkFactSheet(t) {
+  if (!t.checks) return '';
+  return `<details class="mk-facts"><summary>第 ${t.round} 轮核查　${t.checks.map((c) => `<span class="${c.confirmed ? 'mk-yes' : 'mk-no'}">${c.id} ${c.confirmed ? '真' : '假'}</span>`).join('')}</summary>
+  <p>影响按实际收盘价减去仅将该因素置为中性时的收盘价计算。传言本身不改价格，同一事件不重复计入，各项不可直接相加。</p>
+  ${t.news.map((n, i) => `<article><b>${esc(n.id)}　${esc(n.source)}</b>${esc(n.claim)}　旁证：${esc(n.clue)}${mkVerdict(t.checks[i])}</article>`).join('')}</details>`;
+}
+function mkArchive(d) {
+  return d.seed && d.version === 3
+    ? `<details class="mk-panel mk-audit-panel mk-archive"><summary>全场报道核查 · 原文、旁证和价格影响</summary>${d.history.map(mkFactSheet).join('')}</details>`
+    : '';
+}
 function mkSummary(d, last) {
   if (!last) return '<p>首轮尚未收盘。交齐全部订单后，这里会公布成交、收益与投资依据。</p>';
   const leaders = Math.max(...last.trades.map((t) => t.profit));
@@ -5617,7 +6015,7 @@ function mkHighlights(d, last) {
   if (!last) return '';
   return `<section class="mk-panel mk-highlights">
     <h3>${mkIcon(9)} 选手短评与成交 <small>第 ${last.round} 轮收盘 · 选手发言，非系统新闻</small></h3>
-    <div class="mk-reactions">${last.trades
+    ${mkFactSheet(last)}<div class="mk-reactions">${last.trades
       .map((t, i) => {
         const pnl = (t.profit > 0 ? '+' : '') + mkFmt(t.profit);
         return `<article>${portrait(d.names[i])}<div>
@@ -5661,7 +6059,7 @@ function mkAudit(t) {
     '<h3>第 ' +
     t.round +
     ' 轮 · 收盘核算</h3>' +
-    mkNews([...t.news, ...t.result]) +
+    mkNews([...(t.bulletin || t.news), ...t.result]) +
     '<p>各项贡献单位为基点，合计封顶 ±2000，清算优先。价格四舍五入到分。</p><div class="mk-audit">' +
     t.moves
       .map(({ next, factors: f }, i) => {
@@ -5711,18 +6109,21 @@ function mkAudit(t) {
 function mkBoard(d) {
   const last = mkLast(d),
     date = d.open?.round || last.round;
-  const news = d.open?.news || last.news;
+  const edition = d.open || last;
+  const news = edition.news;
   const index = Math.round(
     (mkCurrent(d).reduce((a, x, i) => a + x.price / mkFirms[i].start, 0) * 1000) / 6,
   );
   return `<div class="mk-body">${mkHighlights(d, last)}<div class="mk-overview">
- <div class="mk-hero"><div><span>AMX${d.version}${d.version === 1 ? ' 旧规则' : ''}　/　虚构市场　${d.demo ? '· 合成演示' : ''}</span><h2>第 ${String(date).padStart(2, '0')} <small>/ ${d.rounds} 轮</small>　${mkPhase(d)}</h2>
+ <div class="mk-hero"><div><span>AMX${d.version}${d.version < 3 ? ' 旧规则' : ''}　/　虚构市场　${d.demo ? '· 合成演示' : ''}</span><h2>第 ${String(date).padStart(2, '0')} <small>/ ${d.rounds} 轮</small>　${mkPhase(d)}</h2>
  <details class="mk-proof"><summary>SHA-256　${d.commit.slice(0, 12)}…</summary><code>${d.commit}</code>${d.seed ? '<div>已公开种子</div><code>' + d.seed + '</code>' : ''}</details></div>
  <div class="mk-index"><span>等权指数 · 基准 1000</span><strong>${index}</strong>${mkCurve([1000, ...d.history.map((t) => (t.moves.reduce((a, m, i) => a + m.next.price / mkFirms[i].start, 0) * 1000) / 6)], '#92f7c3', 'all')}</div></div>
- <div class="mk-grid">${mkCards(d)}</div></div>
- <section class="mk-panel mk-wire"><h3>${mkIcon(7)} 系统快讯 <small>${d.open ? '盘前' : '当轮盘前'}</small></h3>${mkNews(news)}</section>
+ <div class="mk-grid">${mkCards(d)}</div>
+ ${edition.bulletin ? `<section class="mk-panel mk-bulletin"><h3>${mkIcon(8)} 公告与预期 <small>不参与辨伪</small></h3>${mkNews(edition.bulletin)}</section>` : ''}</div>
+ <section class="mk-panel mk-wire">${edition.bulletin ? mkWire(edition, !d.open) : `<h3>${mkIcon(7)} 系统快讯 <small>${d.open ? '盘前' : '当轮盘前'}</small></h3>${mkNews(news)}`}</section>
  <section class="mk-panel mk-league"><h3>${mkIcon(8)} ${d.seed ? '最终排名' : '资产排行'}<small>净值走势　·　总资产　·　收益率</small></h3>${mkTable(d)}<p class="mk-foot">色条对应各公司，灰色为现金。展开选手可看持仓与最大回撤。</p></section>
  <section class="mk-panel mk-close"><h3>${mkIcon(9)} ${d.chat.length ? '本轮讨论 · 选手发言' : '收盘小结'}</h3>${d.chat.length ? mkOpinions(d, d.chat) + '<h4>上轮收盘</h4>' : ''}${mkSummary(d, last)}</section>
+ ${mkArchive(d)}
  ${mkSurveys(d)}
  ${d.seed ? '<section class="mk-panel mk-final"><h3>已公开种子 · 可导出验证</h3><code>' + d.seed + '</code><p>开局承诺</p><code>' + d.commit + '</code></section>' : ''}
  ${d.history.length ? '<details class="mk-panel mk-audit-panel"><summary>逐项查账 · 收盘因子与已公开讨论</summary>' + mkAudit(last) + mkOpinions(d, last.chat) + '</details>' : ''}</div>`;
@@ -5752,7 +6153,7 @@ function mkAudience(d) {
 
 // The market has a separate journal and never reads the identity or role cards.
 function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
-  const storage = 'amx1:' + location.pathname;
+  const storage = 'amx3:' + location.pathname;
   let session,
     at = null,
     prior = null,
@@ -5852,7 +6253,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
   }
   function rulesPanel() {
     modal(
-      '交易规则 · AMX' + session.g.version + (session.g.version === 1 ? ' 旧规则' : ''),
+      '交易规则 · AMX' + session.g.version + (session.g.version < 3 ? ' 旧规则' : ''),
       '<p>' +
         mkRuleText(session.g.version) +
         '</p><p>盘前讨论和下单分别同时公布。每一阶段交齐前，后提交者看不到本阶段其他人的提交。可以不交易。末轮持股按收盘价计值，清算持股注销。净流是模拟现金流指数。涨跌颜色为绿涨、橙跌。</p><div class="table"><table><tr><th>公司</th><th>降息敞口</th><th>金属涨价</th><th>传导来源</th></tr>' +
@@ -5875,7 +6276,9 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
         '</table></div><p>开局承诺使用 SHA-256，输入为 UTF-8 编码的紧凑 JSON 数组 ' +
         (session.g.version === 1
           ? '["AMX1",轮数,名称数组,是否讨论,是否演示,种子]'
-          : '["AMX2",轮数,名称数组,是否讨论,是否演示,[40,50,75],种子]') +
+          : session.g.version === 3
+            ? '["AMX3",轮数,名称数组,是否讨论,是否演示,[40,50,75,4,6],种子]'
+            : '["AMX2",轮数,名称数组,是否讨论,是否演示,[40,50,75],种子]') +
         '，请在首轮前保存原承诺。赛后导入公开回放可重算。主持人持有私档，必须可信。仅供虚构游戏。</p>',
     );
   }
@@ -5897,7 +6300,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
     modal(
       'AI 股神大赛',
       `
-      <p>AMX2 · 初始 100 万 · 手续费 0.4% · 单股买入后最高 50%</p>
+      <p>AMX3 · 每轮 4～6 条报道，真伪混合，收盘核查。100 万起步，费率 0.4%，单股上限 50%。</p>
       <div class="mk-picker-head"><h3>参赛选手　<span id="mkSeats" aria-live="polite"></span></h3>
       ${btn('mkDefaults', '默认 6 人', 'soft')}${btn('mkEmpty', '清空')}</div>
       <p>点头像加入或移除，点「仅选」直接单人试玩。只调整本局。</p>
@@ -5993,7 +6396,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
       const s = await mkCreate(list(), $('mkRounds').valueAsNumber, $('mkTalk').checked);
       if (!$('mkStart')) return;
       modal(
-        '开局承诺已生成 · AMX2',
+        '开局承诺已生成 · AMX3',
         '<p><b>' +
           s.g.names.length +
           ' 人 · ' +
@@ -6063,7 +6466,7 @@ function mkRoom({ root, modal, toast, click, showScreen, send, home, roster }) {
       .join('　') || '暂未持股'
   }</p></div>
   ${btn('mkCopy', s.phase === 'talk' ? '复制盘前讨论提示' : '复制下单提示', 'primary full')}
-  ${s.g.version === 2 ? '<small>提示含本席专属调查，请核对窗口后粘贴。赛后公开核对。</small>' : ''}
+  ${s.g.version >= 2 ? '<small>提示含本席专属调查，请核对窗口后粘贴。赛后公开核对。</small>' : ''}
   <label>粘贴本席 JSON<textarea id="mkRaw" rows="4" placeholder="自动校验编号、现金、持股和订单…" spellcheck="false"></textarea></label>
   <div id="mkStatus" role="status">已收 ${n} 份，交齐后统一${s.phase === 'trade' ? '成交' : '公开讨论'}。</div>
   ${btn('mkSubmit', s.phase === 'talk' ? '确认发言' : '确认密封提交', 'primary full', 'disabled')}

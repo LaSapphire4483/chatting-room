@@ -1,7 +1,8 @@
-// AMX1 (legacy) and AMX2. Quotes, cash, commissions and asset values use integer cents.
+// AMX1 and AMX2 (legacy) and AMX3. Quotes, cash, commissions and asset values use integer cents.
 // Economic draws are domain separated from the roster and order history.
 import { check, integer, names, validText } from './rules.js';
 import { exact } from './state.js';
+import { mkDispatch, mkImpactText } from './market-wire.js';
 import { parseJSON } from './protocol.js';
 
 export const mkCash = 100000000;
@@ -28,6 +29,7 @@ export const mkRules =
   '利率宽松和金属涨价方向为 +1，反向为 −1。两项风向各有 75% 概率兑现。收盘变动基点＝方向乘各自敞口之和＋利润增速超预期的百分点×22＋供应链传导＋合同核实＋债务冲击，限 ±2000 基点。100 基点为 1%。矿价上涨利好矿业，压制电芯和整车。上轮上游或客户超预期至少 10 个点时传导 +150 基点，低于预期至少 10 个点时 −150。合同次轮收盘证实 +600、澄清 −400。隐性负债查实每点 −55，现金流为负且负债率≥85% 再扣 400。连续两轮告急且负债率达到 98% 时清算归零，不可交易。利润增速取常态＋经营偏差（−18 到 18，步长 3）＋4×利率方向＋取整(金属影响基点÷85)＋传导基点÷50＋合同基点÷50，限 −70%～90%。下期预期取实际与常态的均值并取整。每家公司有一次审计，可能增加 6～21 点债务。现金流指数取整自 34＋0.8×实际增速＋5×利率方向−0.42×原负债率−新增表外债。负债率加上表外债后，现金流为负再加 4 点，大于 16 则减 3 点，最终限 10%～120%。';
 // AMX2 settings are fixed for this rule version and covered by the commitment.
 export const mkTerms = Object.freeze([40, 50, 75]); // fee bp, position %, survey accuracy %
+export const mkPressTerms = Object.freeze([...mkTerms, 4, 6]);
 export function mkRuleText(version) {
   if (version === 1) return mkRules;
   return (
@@ -42,7 +44,10 @@ export function mkRuleText(version) {
       .replace('经营偏差（−18 到 18，步长 3）', '本期景气指数＋经营偏差（−6 到 6，步长 1）') +
     '本期景气＝取整(0.6×上期自身景气＋0.2×上期传导来源景气)＋内需与出口两项冲击，限 ±30。初始与退市来源按零。两渠道各自等概率走强或转弱，各贡献 ±7。每席每轮一条独立调查，对单个渠道方向判断有 ' +
     mkTerms[2] +
-    '% 命中率，与涨跌无直接对应。两阶段为同一条。赛后公开全部调查与结果。'
+    '% 命中率，与涨跌无直接对应。两阶段为同一条。赛后公开全部调查与结果。' +
+    (version === 3
+      ? '每轮编号报道中既有事实错误也有真实报道，收盘逐条核对。旁证是有噪声的独立抽样，约六成指向真实情况。指数基准 100，新单高于基准代表走强，交付效率减 100 是经营偏差，资金投放高对应宽松，可交割库存低对应金属紧缺。真实数据影响结算，报道本身不改价格。已核实资料、预测和合同传闻另列，预测落空不算报道造假。'
+      : '')
   );
 }
 export const mkMoney = (n) => (n / 100).toFixed(2);
@@ -60,7 +65,15 @@ export const mkCommit = (g) =>
     JSON.stringify(
       g.version === 1
         ? ['AMX1', g.rounds, g.names, g.talk, g.demo, g.seed]
-        : ['AMX2', g.rounds, g.names, g.talk, g.demo, mkTerms, g.seed],
+        : [
+            'AMX' + g.version,
+            g.rounds,
+            g.names,
+            g.talk,
+            g.demo,
+            g.version === 3 ? mkPressTerms : mkTerms,
+            g.seed,
+          ],
     ),
   );
 async function mkDraw(seed, label, r, version = 1) {
@@ -145,8 +158,8 @@ export function mkMove(q, i, { credit, metal, contract, uncovered, operation, de
 }
 // Keep unpublished facts and survey reports out of the tape. Settled tape rows
 // become public ledger entries, while these private inputs only open at the end.
-async function mkDemand(seed, round) {
-  const bytes = await mkDraw(seed, 'demand', round, 2);
+async function mkDemand(seed, round, version) {
+  const bytes = await mkDraw(seed, 'demand', round, version);
   return mkFirms.map((_, j) => [0, 1].map((k) => (bytes[2 * j + k] % 2 ? 1 : -1)));
 }
 export const mkChannel = ['内需', '出口'];
@@ -169,14 +182,14 @@ export function mkReportText(h) {
     '%）'
   );
 }
-async function mkPermutation(seed, label, r, items) {
-  const draw = await mkDraw(seed, label, r, 2);
+async function mkPermutation(seed, label, r, items, version) {
+  const draw = await mkDraw(seed, label, r, version);
   const ring = [...items];
   let pos = 0;
   for (let j = ring.length - 1; j > 0; j--) {
     let value;
     do {
-      if (pos === draw.length) draw.push(...(await mkDraw(seed, label + '-' + pos, r, 2)));
+      if (pos === draw.length) draw.push(...(await mkDraw(seed, label + '-' + pos, r, version)));
       value = draw[pos++];
     } while (value >= 256 - (256 % (j + 1)));
     const k = value % (j + 1);
@@ -196,17 +209,18 @@ async function mkResearch(g, tape) {
     const r = day.round;
     const live = day.quotes.flatMap((q, j) => (q.price ? [j] : []));
     if (live.length !== ring.length) {
-      ring = await mkPermutation(g.seed, 'coverage', r, live);
+      ring = await mkPermutation(g.seed, 'coverage', r, live, g.version);
       // When firms must be shared, assign overlapping topics to randomized
       // slots instead of always giving the first and last seats an overlap.
       const seats = g.names.map((_, i) => i);
-      slots = seats.length > live.length ? await mkPermutation(g.seed, 'slots', r, seats) : seats;
-      side = await mkDraw(g.seed, 'channel', r, 2);
+      slots =
+        seats.length > live.length ? await mkPermutation(g.seed, 'slots', r, seats, g.version) : seats;
+      side = await mkDraw(g.seed, 'channel', r, g.version);
       start = r;
     }
-    const facts = await mkDemand(g.seed, r);
-    const noise = await mkDraw(g.seed, 'survey', r, 2);
-    const refs = await mkDraw(g.seed, 'receipt', r, 2);
+    const facts = await mkDemand(g.seed, r, g.version);
+    const noise = await mkDraw(g.seed, 'survey', r, g.version);
+    const refs = await mkDraw(g.seed, 'receipt', r, g.version);
     const n = ring.length;
     const reports = g.names.map((_, i) => {
       if (!n) return null;
@@ -299,7 +313,7 @@ export async function mkTape(seed, rounds, version = 1) {
       }
     } else if (rumor) news.push(['等待核实', mkFirms[rumor.i].name + '的合同传闻将在本轮收盘核实。']);
     const resolving = r % 2 === 0 ? rumor : null;
-    const demand = version === 2 ? await mkDemand(seed, r) : null;
+    const demand = version >= 2 ? await mkDemand(seed, r, version) : null;
     if (demand && r > 1) {
       const peak = quotes
         .map((q, j) => ({ q, j }))
@@ -319,16 +333,16 @@ export async function mkTape(seed, rounds, version = 1) {
         ]);
       }
     }
-    const moves = quotes.map((b, i) =>
-      mkMove(quotes, i, {
-        credit,
-        metal,
-        operation: ((ops[i] % 13) - 6) * (version === 1 ? 3 : 1),
-        demand: demand?.[i],
-        uncovered: audits[i].day === r ? audits[i].points : 0,
-        contract: resolving?.i === i ? (resolving.real ? 600 : -400) : 0,
-      }),
-    );
+    const inputs = quotes.map((b, i) => ({
+      credit,
+      metal,
+      operation: ((ops[i] % 13) - 6) * (version === 1 ? 3 : 1),
+      demand: demand?.[i],
+      uncovered: audits[i].day === r ? audits[i].points : 0,
+      contract: resolving?.i === i ? (resolving.real ? 600 : -400) : 0,
+    }));
+    const recalc = (i, input) => mkMove(quotes, i, input);
+    const moves = inputs.map((input, i) => recalc(i, input));
     const result = [
       ['政策落地', credit === 1 ? '降息落地，融资成本下降。' : '加息落地，融资成本上升。'],
       ['现货结算', metal === 1 ? '金属价格上行。' : '金属价格下行。'],
@@ -353,7 +367,37 @@ export async function mkTape(seed, rounds, version = 1) {
         ]);
       if (!next.price) result.push(['清算退市', name + '连续告急，股权价值归零。']);
     });
-    days.push({ round: r, quotes, forecast, news, moves, result });
+    if (version === 3) {
+      const bulletin = [
+        [
+          '市场预期',
+          (rate > 0 ? '降息' : '加息') +
+            ' · 金属' +
+            (ore > 0 ? '看涨' : '看跌') +
+            '，各有 75% 概率兑现。',
+        ],
+        ...news
+          .slice(2)
+          .map(([kind, text]) => [
+            { 未核实: '合同传闻', 等待核实: '合同待核', 上期财报: '已核财报', 景气追踪: '已核景气' }[
+              kind
+            ] || kind,
+            text,
+          ]),
+      ];
+      const wire = await mkDispatch({
+        round: r,
+        firms: mkFirms,
+        quotes,
+        inputs,
+        watch,
+        moves,
+        recalc,
+        draw: (label) => mkDraw(seed, 'wire-' + label, r, version),
+        shuffle: (label, items) => mkPermutation(seed, 'wire-' + label, r, items, version),
+      });
+      days.push({ round: r, quotes, forecast, bulletin, ...wire, moves, result });
+    } else days.push({ round: r, quotes, forecast, news, moves, result });
     quotes = moves.map((x) => x.next);
   }
   return days;
@@ -390,7 +434,7 @@ export function mkTrade(wallet, quotes, orders, version = 1) {
     const price = quotes[i].price,
       gross = price * Math.abs(qty),
       fee = Math.ceil((gross * (version === 1 ? 10 : mkTerms[0])) / 10000);
-    if (version === 2 && qty > 0) {
+    if (version >= 2 && qty > 0) {
       const capacity = mkCapacity(wallet, quotes, i);
       check(
         qty <= capacity,
@@ -431,7 +475,7 @@ export async function mkCreate(
   talk = false,
   demo = false,
   seed = mkSeed(),
-  version = 2,
+  version = 3,
 ) {
   const g = {
     kind: 'amx-host',
@@ -513,11 +557,11 @@ export async function mkRestore(file) {
   exact(
     g,
     'kind version rounds names talk demo seed events serial commit' +
-      (replay ? (g.version === 2 ? ' ledger research' : ' ledger') : ''),
+      (replay ? (g.version >= 2 ? ' ledger research' : ' ledger') : ''),
   );
   check(
     (replay || g.kind === 'amx-host') &&
-      (g.version === 1 || g.version === 2) &&
+      [1, 2, 3].includes(g.version) &&
       typeof g.demo === 'boolean' &&
       typeof g.talk === 'boolean',
     '不支持的文件',
@@ -545,7 +589,7 @@ export async function mkRestore(file) {
   const s = {
     g,
     tape,
-    research: g.version === 2 ? await mkResearch(g, tape) : null,
+    research: g.version >= 2 ? await mkResearch(g, tape) : null,
     history: [],
     pending: [],
     wallets: g.names.map(mkWallet),
@@ -604,7 +648,15 @@ export function mkFrame(s, count = s.history.length, reviewing = s.replay) {
       ? { seed: g.seed, ...(s.research ? { research: s.research } : {}) }
       : !live && count
         ? {}
-        : { open: { round: day.round, quotes: day.quotes, news: day.news, forecast: day.forecast } }),
+        : {
+            open: {
+              round: day.round,
+              quotes: day.quotes,
+              news: day.news,
+              forecast: day.forecast,
+              ...(g.version === 3 ? { bulletin: day.bulletin } : {}),
+            },
+          }),
   };
 }
 export function mkRank(wallets) {
@@ -616,7 +668,7 @@ export function mkPrompt(s) {
   const o = mkTemplate(s),
     d = mkFrame(s),
     i = s.pending.length,
-    modern = d.version === 2,
+    modern = d.version >= 2,
     report = s.research?.[d.history.length].reports[i],
     prev = d.history.at(-1),
     w = d.wallets[i];
@@ -657,7 +709,22 @@ export function mkPrompt(s) {
       ' 轮。公开席位 ' +
       JSON.stringify(d.names),
     mkRuleText(d.version),
-    '系统新闻 ' + JSON.stringify(d.open.news),
+    ...(d.version === 3
+      ? [
+          '公告与预期（不参与辨伪） ' + JSON.stringify(d.open.bulletin),
+          '系统新闻 · 待核报道（编号、来源、说法、旁证） ' + JSON.stringify(d.open.news),
+          '上轮报道核查（实际因素相对中性情形的收盘价差，元/股，不可叠加） ' +
+            JSON.stringify(
+              (prev?.checks || []).map((c, j) => [
+                c.id,
+                prev.news[j].claim,
+                c.confirmed ? '属实' : '更正',
+                c.evidence,
+                mkImpactText(c.impact),
+              ]),
+            ),
+        ]
+      : ['系统新闻 ' + JSON.stringify(d.open.news)]),
     '已公布的上轮结算 ' + JSON.stringify(prev?.result || []),
     '报价表 [代码,公司,行业,元/股(0为退市),上期利润同比%,上期预期差百分点,常态增速%,本期预期%,负债率%,现金流指数,连续告急轮数,降息敞口,金属涨价敞口,传导来源' +
       (modern ? ',上期景气' : '') +
@@ -689,6 +756,13 @@ export function mkPrompt(s) {
       JSON.stringify(prev?.trades.map((t) => t.fills) || []),
     '上期选手短评（非新闻，按席位顺序）' + JSON.stringify(prev?.trades.map((x) => x.reason) || []),
     '本轮已公开讨论（非新闻，按席位顺序）' + JSON.stringify(d.chat),
+    ...(d.version === 3
+      ? [
+          s.phase === 'talk'
+            ? '请挑一条待核报道，引用编号说出你相信或质疑的具体依据，可以试探对手。'
+            : '请在公开理由中引用一条报道编号，简述采信、质疑或不跟单的原因。可回应对手，勿照抄私有调查。',
+        ]
+      : []),
     s.phase === 'talk'
       ? '现在只讨论，不交订单。public 写一句看法，可质疑、误导或回应先前讨论，全部交齐后同时展示。'
       : '现在秘密下单。public 写一句自愿公开的投资依据，收盘才展示，不写私密数据。orders 为数组，例如 [{"code":"MT","qty":100}]。qty 是整数股，正买负卖，单笔绝对值 1～1000000，按可用现金和持仓填写，不操作填 []。',
@@ -733,12 +807,17 @@ export function mkBot(s) {
     '控制杠杆风险，我更倾向',
   ];
   o.public = why[i % 6] + best.f.name + '。';
+  if (s.g.version === 3) {
+    const story = current.news[i % current.news.length];
+    const stance = i % 2 ? '我先打个问号，旁证也可能慢一步。' : '我暂时采信，但不把它当成涨价保证。';
+    o.public = story.id + ' ' + stance + o.public;
+  }
   if (s.phase === 'trade') {
     for (const x of list)
       if (w.shares[x.j] && x !== best) o.orders.push({ code: x.f.code, qty: -w.shares[x.j] });
     const qty = Math.min(
       Math.floor((w.cash * (0.24 + (i % 3) * 0.14)) / best.q.price),
-      s.g.version === 2 ? mkCapacity(w, current.quotes, best.j) : Infinity,
+      s.g.version >= 2 ? mkCapacity(w, current.quotes, best.j) : Infinity,
     );
     if (qty > 0 && best.score > -500) o.orders.push({ code: best.f.code, qty: Math.min(qty, 1000000) });
   }

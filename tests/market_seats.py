@@ -38,7 +38,7 @@ with sync_playwright() as w:
         p.get_by_role('button', name=action + ' ' + name, exact=True).click()
 
     def stored():
-        return p.evaluate("JSON.parse(localStorage.getItem('amx1:'+location.pathname))")
+        return p.evaluate("JSON.parse(localStorage.getItem('amx3:'+location.pathname))")
 
     def prompt():
         p.evaluate("navigator.clipboard.writeText('')")
@@ -55,7 +55,7 @@ with sync_playwright() as w:
         p.wait_for_selector('#mkCopy')
         g = stored()
         assert g['names'] == expected and g['commit'] == code and not g['talk']
-        raw = json.dumps(['AMX2', 12, expected, False, False, [40, 50, 75], g['seed']],
+        raw = json.dumps(['AMX3', 12, expected, False, False, [40, 50, 75, 4, 6], g['seed']],
                          separators=(',', ':'), ensure_ascii=False)
         assert hashlib.sha256(raw.encode()).hexdigest() == code
         assert p.locator('.mk-investor').count() == len(expected)

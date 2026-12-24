@@ -70,7 +70,7 @@ function play(s, strategy, fee, cap, seat = 0) {
 const rows = new Map();
 const hits = [0, 0];
 for (let k = 0; k < runs; k++) {
-  const s = await mkCreate(['甲', '乙'], 12, false, false, k.toString(16).padStart(64, '0'));
+  const s = await mkCreate(['甲', '乙'], 12, false, false, k.toString(16).padStart(64, '0'), 2);
   for (const { facts, reports } of s.research)
     reports.forEach((h, i) => {
       if (h && facts[h.firm][h.channel] === h.direction) hits[i]++;
