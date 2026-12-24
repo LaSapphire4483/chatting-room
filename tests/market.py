@@ -1,4 +1,4 @@
-"""Offline AMX1 acceptance using only synthetic entries. No model connections."""
+"""Offline AMX2 acceptance using only synthetic entries. No model connections."""
 import hashlib
 import json
 import os
@@ -85,7 +85,7 @@ with sync_playwright() as w:
     page.wait_for_selector('#mkCopy')
     g=game()
     assert g['commit']==commitment
-    encoded=json.dumps(['AMX1',12,g['names'],True,False,g['seed']],ensure_ascii=False,separators=(',',':'))
+    encoded=json.dumps(['AMX2',12,g['names'],True,False,[40,50,75],g['seed']],ensure_ascii=False,separators=(',',':'))
     assert hashlib.sha256(encoded.encode()).hexdigest()==commitment
     expect(screen.locator('.mk-proof')).to_contain_text(commitment)
     assert screen.locator('.mk-final').count()==0

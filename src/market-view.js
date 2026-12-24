@@ -58,6 +58,7 @@ function mkCards(d) {
      ['预期', mkSign(q.expect) + '%'],
      ['负债', q.debt + '%'],
      ['净流', mkSign(q.flow)],
+     ...(d.version === 2 ? [['景气', mkSign(q.trend || 0)]] : []),
    ]
      .map(([key, v]) => '<div><small>' + key + '</small><b>' + (!q.price ? '—' : v) + '</b></div>')
      .join('')}</div></article>`;
@@ -119,21 +120,51 @@ function mkSummary(d, last) {
   const down = last.moves.filter((m, i) => m.next.price < last.quotes[i].price).length;
   return (
     `<div class="mk-summary"><b>第 ${last.round} 轮　${up} 涨 · ${down} 跌</b><div>本轮盈亏最高　${esc(best.join('、'))}　${mkFmt(leaders)} 元</div></div>` +
-    mkNews(last.result) +
-    '<h4>选手短评与成交 · 非系统消息</h4>' +
-    mkOpinions(
-      d,
-      last.trades.map(
-        (t) =>
-          t.reason +
-          '　｜　' +
-          mkFills(t.fills) +
-          (t.writeoffs.length
-            ? '　清算 ' + t.writeoffs.map(([c, n]) => c + ' ' + n + ' 股').join('、')
-            : ''),
-      ),
-    )
+    mkNews(last.result)
   );
+}
+function mkHighlights(d, last) {
+  if (!last) return '';
+  return `<section class="mk-panel mk-highlights">
+    <h3>${mkIcon(9)} 选手短评与成交 <small>第 ${last.round} 轮收盘 · 选手发言，非系统新闻</small></h3>
+    <div class="mk-reactions">${last.trades
+      .map((t, i) => {
+        const pnl = (t.profit > 0 ? '+' : '') + mkFmt(t.profit);
+        return `<article>${portrait(d.names[i])}<div>
+        <div class="mk-result-name"><b>${esc(d.names[i])}</b><strong class="${mkTone(t.profit)}">${pnl} 元</strong></div>
+        <div class="mk-reason">${esc(t.reason)}</div>
+        <div class="mk-deals">${t.fills.map((f) => `<span class="${f.qty > 0 ? 'gain' : 'loss'}">${f.qty > 0 ? '买' : '卖'} ${f.code} × ${Math.abs(f.qty)}</span>`).join('') || '未交易'}
+          ${t.writeoffs.map(([code, n]) => `<span class="loss">${code} 注销 ${n} 股</span>`).join('')}
+        </div>
+        ${t.fills.length ? '<details><summary>成交价与手续费</summary>' + mkFills(t.fills) + '</details>' : ''}
+      </div></article>`;
+      })
+      .join('')}</div></section>`;
+}
+function mkSurveys(d) {
+  if (!d.research) return '';
+  return `<details class="mk-panel mk-audit-panel mk-surveys"><summary>赛后调查核对 · 各席收到的线索与实际订单方向</summary>
+    <p>方向指公司的内需或出口订单，不能直接预测股价。符号顺序为内需、出口。</p>
+    ${d.research
+      .map(
+        ({ facts, reports }, r) => `<details><summary>第 ${r + 1} 轮</summary>
+      <p>${facts
+        .map(([a, b], j) =>
+          d.history[r].quotes[j].price
+            ? mkFirms[j].code +
+              ' ' +
+              (a > 0 ? '↑' : '↓') +
+              (b > 0 ? '↑' : '↓') +
+              ' · 景气 ' +
+              mkSign(d.history[r].moves[j].next.trend)
+            : '',
+        )
+        .filter(Boolean)
+        .join('　')}</p>
+      ${reports.map((h, i) => (h ? `<div><b>${esc(d.names[i])}</b>　${mkReportText(h)} · 实际${mkDirection(facts[h.firm][h.channel])}</div>` : '')).join('')}
+    </details>`,
+      )
+      .join('')}</details>`;
 }
 function mkAudit(t) {
   return (
@@ -160,7 +191,11 @@ function mkAudit(t) {
               next.growth +
               '% · 预期差 ' +
               mkSign(next.gap) +
-              ' 个点<br>政策 ' +
+              ' 个点' +
+              (next.trend === undefined
+                ? ''
+                : ' · 景气 ' + mkSign(q.trend || 0) + ' → ' + mkSign(next.trend)) +
+              '<br>政策 ' +
               f.policy +
               '　金属 ' +
               f.supply +
@@ -190,14 +225,15 @@ function mkBoard(d) {
   const index = Math.round(
     (mkCurrent(d).reduce((a, x, i) => a + x.price / mkFirms[i].start, 0) * 1000) / 6,
   );
-  return `<div class="mk-body"><div class="mk-overview">
- <div class="mk-hero"><div><span>AMX　/　虚构市场　${d.demo ? '· 合成演示' : ''}</span><h2>第 ${String(date).padStart(2, '0')} <small>/ ${d.rounds} 轮</small>　${mkPhase(d)}</h2>
+  return `<div class="mk-body">${mkHighlights(d, last)}<div class="mk-overview">
+ <div class="mk-hero"><div><span>AMX${d.version}${d.version === 1 ? ' 旧规则' : ''}　/　虚构市场　${d.demo ? '· 合成演示' : ''}</span><h2>第 ${String(date).padStart(2, '0')} <small>/ ${d.rounds} 轮</small>　${mkPhase(d)}</h2>
  <details class="mk-proof"><summary>SHA-256　${d.commit.slice(0, 12)}…</summary><code>${d.commit}</code>${d.seed ? '<div>已公开种子</div><code>' + d.seed + '</code>' : ''}</details></div>
  <div class="mk-index"><span>等权指数 · 基准 1000</span><strong>${index}</strong>${mkCurve([1000, ...d.history.map((t) => (t.moves.reduce((a, m, i) => a + m.next.price / mkFirms[i].start, 0) * 1000) / 6)], '#92f7c3', 'all')}</div></div>
  <div class="mk-grid">${mkCards(d)}</div></div>
  <section class="mk-panel mk-wire"><h3>${mkIcon(7)} 系统快讯 <small>${d.open ? '盘前' : '当轮盘前'}</small></h3>${mkNews(news)}</section>
  <section class="mk-panel mk-league"><h3>${mkIcon(8)} ${d.seed ? '最终排名' : '资产排行'}<small>净值走势　·　总资产　·　收益率</small></h3>${mkTable(d)}<p class="mk-foot">色条对应各公司，灰色为现金。展开选手可看持仓与最大回撤。</p></section>
  <section class="mk-panel mk-close"><h3>${mkIcon(9)} ${d.chat.length ? '本轮讨论 · 选手发言' : '收盘小结'}</h3>${d.chat.length ? mkOpinions(d, d.chat) + '<h4>上轮收盘</h4>' : ''}${mkSummary(d, last)}</section>
+ ${mkSurveys(d)}
  ${d.seed ? '<section class="mk-panel mk-final"><h3>已公开种子 · 可导出验证</h3><code>' + d.seed + '</code><p>开局承诺</p><code>' + d.commit + '</code></section>' : ''}
  ${d.history.length ? '<details class="mk-panel mk-audit-panel"><summary>逐项查账 · 收盘因子与已公开讨论</summary>' + mkAudit(last) + mkOpinions(d, last.chat) + '</details>' : ''}</div>`;
 }

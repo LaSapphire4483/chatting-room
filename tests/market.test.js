@@ -5,7 +5,7 @@ import {
   mkBot,
   mkCash,
   mkClear,
-  mkCreate,
+  mkCreate as createWithVersion,
   mkFirms,
   mkFrame,
   mkInitial,
@@ -24,6 +24,9 @@ import {
   mkWallet,
 } from '../src/market.js';
 
+// Preserve the original cases as compatibility checks for imported AMX1 games.
+const mkCreate = (roster, rounds, talk, demo, seed) =>
+  createWithVersion(roster, rounds, talk, demo, seed, 1);
 const seed = 'a'.repeat(64),
   roster = ['甲', '乙', '丙', '丁', '戊', '己'];
 const launch = (talk = false) => mkCreate(roster, 12, talk, false, seed);
@@ -235,7 +238,15 @@ test('AMX1 short and full-size games support cash-only play and bounded reviews'
 });
 test('AMX1 single seat skips discussion and still settles, saves and verifies', async () => {
   await assert.rejects(mkCreate([], 3, false, false, seed));
-  await assert.rejects(mkCreate(Array.from({ length: 13 }, (_, i) => '席' + i), 3, false, false, seed));
+  await assert.rejects(
+    mkCreate(
+      Array.from({ length: 13 }, (_, i) => '席' + i),
+      3,
+      false,
+      false,
+      seed,
+    ),
+  );
   const s = await mkCreate(['Qwen'], 3, true, false, seed);
   assert.equal(s.phase, 'trade');
   assert.equal(s.g.talk, false);

@@ -715,3 +715,126 @@ dialog.mk-setup {
     display: none;
   }
 }
+
+/* Settled commentary stays above the fold, outside the news and order panels. */
+.mk-highlights {
+  grid-column: 1/-1;
+  background: #fdfcff;
+  border-top: 3px solid #8260dc;
+  padding: 12px 16px;
+}
+.mk-highlights h3 .mk-icon {
+  color: #7354c7;
+}
+.mk-highlights h3 small {
+  color: #67518d;
+}
+.mk-reactions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(260px, 30%)), 1fr));
+  gap: 8px;
+  margin-top: 10px;
+  max-height: 320px;
+  overflow: auto;
+}
+.mk-reactions article {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: #f2f1fb;
+  font-size: 13px;
+}
+.mk-reactions .portrait {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+.mk-reactions article > div {
+  flex: 1;
+}
+.mk-result-name,
+.mk-deals {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.mk-result-name {
+  justify-content: space-between;
+}
+.mk-result-name strong {
+  font-size: 13px;
+}
+.mk-reason {
+  white-space: pre-wrap;
+  margin: 3px 0;
+  color: #282c45;
+}
+.mk-deals {
+  font-weight: 600;
+  color: #697089;
+  font-size: 12px;
+}
+.mk-deals span {
+  background: white;
+  border-radius: 6px;
+  padding: 1px 6px;
+}
+.mk-reactions summary {
+  padding: 3px 0 0;
+}
+.mk-reactions details {
+  font-size: 12px;
+  color: #60627b;
+  margin-top: 3px;
+}
+.mk-surveys details {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.mk-surveys p,
+.mk-surveys details div {
+  margin: 8px 0;
+}
+@media (min-width: 961px) and (max-width: 1210px) {
+  .mk:not(.audience) .mk-highlights ~ .mk-close {
+    grid-row: 3;
+  }
+}
+@media (max-width: 960px) {
+  .mk:not(.audience) .mk-wrap .mk-body {
+    display: contents;
+  }
+  .mk:not(.audience) .mk-highlights {
+    order: -2;
+  }
+  .mk-highlights ~ .mk-close {
+    grid-row: 3;
+  }
+  .mk:not(.audience) .mk-close {
+    max-height: none;
+  }
+}
+@media (max-width: 680px) {
+  .mk-highlights h3,
+  .audience .mk-highlights h3 {
+    font-size: 14px;
+    gap: 5px;
+  }
+  .mk-highlights h3 small {
+    font-size: 10px;
+  }
+  .mk-reactions {
+    grid-template-columns: 1fr;
+    max-height: 300px;
+  }
+  .mk-reactions .portrait {
+    width: 30px;
+    height: 30px;
+  }
+  .mk-reactions article {
+    padding: 8px;
+  }
+}

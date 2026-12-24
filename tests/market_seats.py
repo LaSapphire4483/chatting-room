@@ -55,7 +55,7 @@ with sync_playwright() as w:
         p.wait_for_selector('#mkCopy')
         g = stored()
         assert g['names'] == expected and g['commit'] == code and not g['talk']
-        raw = json.dumps(['AMX1', 12, expected, False, False, g['seed']],
+        raw = json.dumps(['AMX2', 12, expected, False, False, [40, 50, 75], g['seed']],
                          separators=(',', ':'), ensure_ascii=False)
         assert hashlib.sha256(raw.encode()).hexdigest() == code
         assert p.locator('.mk-investor').count() == len(expected)
